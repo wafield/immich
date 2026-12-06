@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type Kysely } from 'kysely';
+import { expressionBuilder, sql, type Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { columns } from 'src/database.js';
 import { DummyValue, GenerateSql } from 'src/decorators.js';
@@ -43,6 +43,36 @@ const dummyQueryOptions = {
   ack: {
     updateId: DummyValue.UUID,
   },
+};
+
+const inActiveSharedLibrary = () => {
+  const eb = expressionBuilder<DB, 'asset'>();
+  return eb.exists(
+    eb
+      .selectFrom('library')
+      .select(sql.lit(1).as('exists'))
+      .whereRef('library.id', '=', 'asset.libraryId')
+      .where('library.shared', '=', true)
+      .where('library.deletedAt', 'is', null),
+  );
+};
+
+const isOwnedOrInSharedLibrary = (userId: string) => {
+  const eb = expressionBuilder<DB, 'asset'>();
+  return eb.or([eb('asset.ownerId', '=', userId), inActiveSharedLibrary()]);
+};
+
+const isStackInActiveSharedLibrary = () => {
+  const eb = expressionBuilder<DB, 'stack'>();
+  return eb.exists(
+    eb
+      .selectFrom('asset')
+      .innerJoin('library', 'library.id', 'asset.libraryId')
+      .select(sql.lit(1).as('exists'))
+      .whereRef('asset.id', '=', 'stack.primaryAssetId')
+      .where('library.shared', '=', true)
+      .where('library.deletedAt', 'is', null),
+  );
 };
 
 @Injectable()
@@ -206,12 +236,13 @@ class AlbumAssetSync extends BaseSync {
       .select((eb) =>
         eb
           .case()
-          .when('asset.ownerId', '=', userId)
+          .when(isOwnedOrInSharedLibrary(userId))
           .then(eb.ref('asset.isFavorite'))
           .else(eb.val(false))
           .end()
           .as('isFavorite'),
       )
+      .select(inActiveSharedLibrary().as('isShared'))
       .select('album_asset.updateId')
       .where('album_asset.albumId', '=', albumId)
       .stream();
@@ -226,12 +257,13 @@ class AlbumAssetSync extends BaseSync {
       .select((eb) =>
         eb
           .case()
-          .when('asset.ownerId', '=', userId)
+          .when(isOwnedOrInSharedLibrary(userId))
           .then(eb.ref('asset.isFavorite'))
           .else(eb.val(false))
           .end()
           .as('isFavorite'),
       )
+      .select(inActiveSharedLibrary().as('isShared'))
       .select('asset.updateId')
       .where('album_asset.updateId', '<=', albumToAssetAck.updateId) // Ensure we only send updates for assets that the client already knows about
       .innerJoin('album_user', 'album_user.albumId', 'album_asset.albumId')
@@ -249,12 +281,13 @@ class AlbumAssetSync extends BaseSync {
       .select((eb) =>
         eb
           .case()
-          .when('asset.ownerId', '=', userId)
+          .when(isOwnedOrInSharedLibrary(userId))
           .then(eb.ref('asset.isFavorite'))
           .else(eb.val(false))
           .end()
           .as('isFavorite'),
       )
+      .select(inActiveSharedLibrary().as('isShared'))
       .innerJoin('album_user', 'album_user.albumId', 'album_asset.albumId')
       .where('album_user.userId', '=', userId)
       .stream();
@@ -392,7 +425,7 @@ class AssetSync extends BaseSync {
   getDeletes(options: SyncQueryOptions) {
     return this.auditQuery('asset_audit', options)
       .select(['id', 'assetId'])
-      .where('ownerId', '=', options.userId)
+      .where((eb) => eb.or([eb('ownerId', '=', options.userId), eb('isShared', '=', true)]))
       .stream();
   }
 
@@ -405,7 +438,7 @@ class AssetSync extends BaseSync {
     return this.upsertQuery('asset', options)
       .select(columns.syncAsset)
       .select('asset.updateId')
-      .where('ownerId', '=', options.userId)
+      .where(() => isOwnedOrInSharedLibrary(options.userId))
       .stream();
   }
 }
@@ -519,7 +552,12 @@ class AssetExifSync extends BaseSync {
     return this.upsertQuery('asset_exif', options)
       .select(columns.syncAssetExif)
       .select('asset_exif.updateId')
-      .where('assetId', 'in', (eb) => eb.selectFrom('asset').select('id').where('ownerId', '=', options.userId))
+      .where('assetId', 'in', (eb) =>
+        eb
+          .selectFrom('asset')
+          .select('id')
+          .where(() => isOwnedOrInSharedLibrary(options.userId)),
+      )
       .stream();
   }
 }
@@ -530,7 +568,7 @@ class AssetEditSync extends BaseSync {
     return this.auditQuery('asset_edit_audit', options)
       .select(['asset_edit_audit.id', 'editId'])
       .innerJoin('asset', 'asset.id', 'asset_edit_audit.assetId')
-      .where('asset.ownerId', '=', options.userId)
+      .where(() => isOwnedOrInSharedLibrary(options.userId))
       .stream();
   }
 
@@ -543,7 +581,7 @@ class AssetEditSync extends BaseSync {
     return this.upsertQuery('asset_edit', options)
       .select([...columns.syncAssetEdit, 'asset_edit.updateId'])
       .innerJoin('asset', 'asset.id', 'asset_edit.assetId')
-      .where('asset.ownerId', '=', options.userId)
+      .where(() => isOwnedOrInSharedLibrary(options.userId))
       .stream();
   }
 }
@@ -666,6 +704,7 @@ class PartnerAssetsSync extends BaseSync {
       .select(sql.val(false).as('isFavorite'))
       .select('asset.updateId')
       .where('ownerId', '=', partnerId)
+      .where((eb) => eb.not(inActiveSharedLibrary()))
       .stream();
   }
 
@@ -673,6 +712,7 @@ class PartnerAssetsSync extends BaseSync {
   getDeletes(options: SyncQueryOptions) {
     return this.auditQuery('asset_audit', options)
       .select(['id', 'assetId'])
+      .where('isShared', '=', false)
       .where('ownerId', 'in', (eb) =>
         eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
       )
@@ -688,6 +728,7 @@ class PartnerAssetsSync extends BaseSync {
       .where('ownerId', 'in', (eb) =>
         eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
       )
+      .where((eb) => eb.not(inActiveSharedLibrary()))
       .stream();
   }
 }
@@ -700,6 +741,7 @@ class PartnerAssetExifsSync extends BaseSync {
       .select('asset_exif.updateId')
       .innerJoin('asset', 'asset.id', 'asset_exif.assetId')
       .where('asset.ownerId', '=', partnerId)
+      .where((eb) => eb.not(inActiveSharedLibrary()))
       .stream();
   }
 
@@ -714,7 +756,8 @@ class PartnerAssetExifsSync extends BaseSync {
           .select('id')
           .where('ownerId', 'in', (eb) =>
             eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-          ),
+          )
+          .where((eb) => eb.not(inActiveSharedLibrary())),
       )
       .stream();
   }
@@ -725,7 +768,7 @@ class StackSync extends BaseSync {
   getDeletes(options: SyncQueryOptions) {
     return this.auditQuery('stack_audit', options)
       .select(['id', 'stackId'])
-      .where('userId', '=', options.userId)
+      .where((eb) => eb.or([eb('userId', '=', options.userId), eb('isShared', '=', true)]))
       .stream();
   }
 
@@ -738,7 +781,7 @@ class StackSync extends BaseSync {
     return this.upsertQuery('stack', options)
       .select(columns.syncStack)
       .select('updateId')
-      .where('ownerId', '=', options.userId)
+      .where((eb) => eb.or([eb('ownerId', '=', options.userId), isStackInActiveSharedLibrary()]))
       .stream();
   }
 }
@@ -748,6 +791,7 @@ class PartnerStackSync extends BaseSync {
   getDeletes(options: SyncQueryOptions) {
     return this.auditQuery('stack_audit', options)
       .select(['id', 'stackId'])
+      .where('isShared', '=', false)
       .where('userId', 'in', (eb) =>
         eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
       )
@@ -760,6 +804,7 @@ class PartnerStackSync extends BaseSync {
       .select(columns.syncStack)
       .select('updateId')
       .where('ownerId', '=', partnerId)
+      .where((eb) => eb.not(isStackInActiveSharedLibrary()))
       .stream();
   }
 
@@ -771,6 +816,7 @@ class PartnerStackSync extends BaseSync {
       .where('ownerId', 'in', (eb) =>
         eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
       )
+      .where((eb) => eb.not(isStackInActiveSharedLibrary()))
       .stream();
   }
 }
@@ -843,7 +889,7 @@ class AssetOcrSync extends BaseSync {
     return this.auditQuery('asset_ocr_audit', options)
       .select(['asset_ocr_audit.id', 'asset_ocr_audit.assetId', 'asset_ocr_audit.deletedAt'])
       .leftJoin('asset', 'asset.id', 'asset_ocr_audit.assetId')
-      .where('asset.ownerId', '=', userId)
+      .where(() => isOwnedOrInSharedLibrary(userId))
       .stream();
   }
 
@@ -856,7 +902,7 @@ class AssetOcrSync extends BaseSync {
     return this.upsertQuery('asset_ocr', options)
       .select(columns.syncAssetOcr)
       .innerJoin('asset', 'asset.id', 'asset_ocr.assetId')
-      .where('asset.ownerId', '=', userId)
+      .where(() => isOwnedOrInSharedLibrary(userId))
       .stream();
   }
 }

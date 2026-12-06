@@ -7,7 +7,6 @@ import { getKyselyDB } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -78,5 +77,23 @@ describe(SyncRequestType.AssetExifsV1, () => {
       expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
     ]);
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.AssetExifsV1]);
+  });
+
+  it('should sync asset exif for an active shared-library asset owned by another user', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const sharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const { asset } = await ctx.newAsset({ ownerId: user2.id, libraryId: sharedLibrary.id, isExternal: true });
+    await ctx.newExif({ assetId: asset.id, make: 'Leica' });
+
+    const response = await ctx.syncStream(auth, [SyncRequestType.AssetExifsV1]);
+    expect(response).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({ assetId: asset.id, make: 'Leica' }),
+        type: SyncEntityType.AssetExifV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
   });
 });

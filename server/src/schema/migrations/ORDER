@@ -115,3 +115,4 @@
 1794155204123-AddIsUploadDestinationToLibrary
 1794161516821-AddDeletedAssetTombstoneTable
 1796533689165-FilterAssetDeleteTombstoneByStatus
+1796578800000-AddIsSharedToAuditTables

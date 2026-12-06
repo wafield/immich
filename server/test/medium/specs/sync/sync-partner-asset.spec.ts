@@ -10,7 +10,6 @@ import { getKyselyDB, wait } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -354,6 +353,73 @@ describe(SyncRequestType.PartnerAssetsV2, () => {
         ack: expect.any(String),
         data: expect.objectContaining({ id: asset.id, isFavorite: false }),
         type: SyncEntityType.PartnerAssetV2,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+  });
+
+  it('should exclude partner assets in active shared libraries from upserts, backfill, and deletes', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const assetRepo = ctx.get(AssetRepository);
+    const { user: user2 } = await ctx.newUser();
+    const { user: user3 } = await ctx.newUser();
+    const sharedLibUser2 = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const sharedLibUser3 = await ctx.newLibrary({ ownerId: user3.id, shared: true });
+
+    const { asset: backfillPrivateAsset } = await ctx.newAsset({ ownerId: user3.id });
+    const { asset: backfillSharedAsset } = await ctx.newAsset({
+      ownerId: user3.id,
+      libraryId: sharedLibUser3.id,
+      isExternal: true,
+    });
+    await wait(2);
+    const { asset: privateAsset } = await ctx.newAsset({ ownerId: user2.id });
+    const { asset: sharedAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibUser2.id,
+      isExternal: true,
+    });
+    await ctx.newPartner({ sharedById: user2.id, sharedWithId: auth.user.id });
+
+    const response = await ctx.syncStream(auth, [SyncRequestType.PartnerAssetsV2]);
+    expect(response).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({ id: privateAsset.id }),
+        type: SyncEntityType.PartnerAssetV2,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, response);
+
+    await ctx.newPartner({ sharedById: user3.id, sharedWithId: auth.user.id });
+    const backfillResponse = await ctx.syncStream(auth, [SyncRequestType.PartnerAssetsV2]);
+    expect(backfillResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({ id: backfillPrivateAsset.id }),
+        type: SyncEntityType.PartnerAssetBackfillV2,
+      },
+      {
+        ack: expect.stringContaining(SyncEntityType.PartnerAssetBackfillV2),
+        data: {},
+        type: SyncEntityType.SyncAckV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, backfillResponse);
+
+    await assetRepo.remove(sharedAsset);
+    await assetRepo.remove(backfillSharedAsset);
+    await ctx.assertSyncIsComplete(auth, [SyncRequestType.PartnerAssetsV2]);
+
+    await assetRepo.remove(privateAsset);
+    const deleteResponse = await ctx.syncStream(auth, [SyncRequestType.PartnerAssetsV2]);
+    expect(deleteResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: { assetId: privateAsset.id },
+        type: SyncEntityType.PartnerAssetDeleteV1,
       },
       expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
     ]);

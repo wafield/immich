@@ -531,6 +531,9 @@ export class LibraryService extends BaseService {
     }
 
     const library = await this.libraryRepository.update(id, dto);
+    if (dto.shared !== undefined && dto.shared !== currentLibrary.shared) {
+      await this.sessionRepository.markAllPendingSyncReset();
+    }
     await this.eventRepository.emit('LibraryUpdate');
     return mapLibrary(library);
   }

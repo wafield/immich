@@ -9,7 +9,6 @@ import { getKyselyDB } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -282,5 +281,46 @@ describe(SyncRequestType.AssetEditsV1, () => {
 
     // Should not see partner's asset edits in own sync
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.AssetEditsV1]);
+  });
+
+  it('should sync asset edits and edit deletions for an active shared-library asset owned by another user', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const sharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const { asset } = await ctx.newAsset({ ownerId: user2.id, libraryId: sharedLibrary.id, isExternal: true });
+    const assetEditRepo = ctx.get(AssetEditRepository);
+
+    const edits = await assetEditRepo.replaceAll(asset.id, [
+      {
+        action: AssetEditAction.Crop,
+        parameters: { x: 10, y: 20, width: 100, height: 200 },
+      },
+    ]);
+
+    const createResponse = await ctx.syncStream(auth, [SyncRequestType.AssetEditsV1]);
+    ctx.assertSyncResponse(createResponse, [
+      {
+        ack: expect.any(String),
+        data: {
+          id: edits[0].id,
+          assetId: asset.id,
+          action: AssetEditAction.Crop,
+          parameters: { x: 10, y: 20, width: 100, height: 200 },
+          sequence: 0,
+        },
+        type: SyncEntityType.AssetEditV1,
+      },
+    ]);
+    await ctx.syncAckAll(auth, createResponse);
+
+    await assetEditRepo.replaceAll(asset.id, []);
+    const deleteResponse = await ctx.syncStream(auth, [SyncRequestType.AssetEditsV1]);
+    ctx.assertSyncResponse(deleteResponse, [
+      {
+        ack: expect.any(String),
+        data: { editId: edits[0].id },
+        type: SyncEntityType.AssetEditDeleteV1,
+      },
+    ]);
   });
 });

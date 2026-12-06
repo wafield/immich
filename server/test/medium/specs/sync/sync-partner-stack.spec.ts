@@ -10,7 +10,6 @@ import { getKyselyDB, wait } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -244,5 +243,77 @@ describe(SyncRequestType.PartnerStacksV1, () => {
 
     await ctx.syncAckAll(auth, newResponse);
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.PartnerStacksV1]);
+  });
+
+  it('should exclude partner stacks in active shared libraries from upserts, backfill, and deletes', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const stackRepo = ctx.get(StackRepository);
+    const { user: user2 } = await ctx.newUser();
+    const { user: user3 } = await ctx.newUser();
+    const sharedLibUser2 = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const sharedLibUser3 = await ctx.newLibrary({ ownerId: user3.id, shared: true });
+
+    const { asset: backfillPrivateAsset } = await ctx.newAsset({ ownerId: user3.id });
+    const { stack: backfillPrivateStack } = await ctx.newStack({ ownerId: user3.id }, [backfillPrivateAsset.id]);
+    const { asset: backfillSharedAsset } = await ctx.newAsset({
+      ownerId: user3.id,
+      libraryId: sharedLibUser3.id,
+      isExternal: true,
+    });
+    const { stack: backfillSharedStack } = await ctx.newStack({ ownerId: user3.id }, [backfillSharedAsset.id]);
+    await wait(2);
+
+    const { asset: privateAsset } = await ctx.newAsset({ ownerId: user2.id });
+    const { stack: privateStack } = await ctx.newStack({ ownerId: user2.id }, [privateAsset.id]);
+    const { asset: sharedAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibUser2.id,
+      isExternal: true,
+    });
+    const { stack: sharedStack } = await ctx.newStack({ ownerId: user2.id }, [sharedAsset.id]);
+    await ctx.newPartner({ sharedById: user2.id, sharedWithId: auth.user.id });
+
+    const response = await ctx.syncStream(auth, [SyncRequestType.PartnerStacksV1]);
+    expect(response).toEqual([
+      {
+        ack: expect.stringContaining(SyncEntityType.PartnerStackV1),
+        data: expect.objectContaining({ id: privateStack.id }),
+        type: SyncEntityType.PartnerStackV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, response);
+
+    await ctx.newPartner({ sharedById: user3.id, sharedWithId: auth.user.id });
+    const backfillResponse = await ctx.syncStream(auth, [SyncRequestType.PartnerStacksV1]);
+    expect(backfillResponse).toEqual([
+      {
+        ack: expect.stringContaining(SyncEntityType.PartnerStackBackfillV1),
+        data: expect.objectContaining({ id: backfillPrivateStack.id }),
+        type: SyncEntityType.PartnerStackBackfillV1,
+      },
+      {
+        ack: expect.stringContaining(SyncEntityType.PartnerStackBackfillV1),
+        data: {},
+        type: SyncEntityType.SyncAckV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, backfillResponse);
+
+    await stackRepo.delete(sharedStack.id);
+    await stackRepo.delete(backfillSharedStack.id);
+    await ctx.assertSyncIsComplete(auth, [SyncRequestType.PartnerStacksV1]);
+
+    await stackRepo.delete(privateStack.id);
+    const deleteResponse = await ctx.syncStream(auth, [SyncRequestType.PartnerStacksV1]);
+    expect(deleteResponse).toEqual([
+      {
+        ack: expect.stringContaining(SyncEntityType.PartnerStackDeleteV1),
+        data: { stackId: privateStack.id },
+        type: SyncEntityType.PartnerStackDeleteV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
   });
 });

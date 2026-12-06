@@ -341,7 +341,11 @@ export class SyncService extends BaseService {
     const upsertType = SyncEntityType.AssetV2;
     const upserts = this.syncRepository.asset.getUpserts({ ...options, ack: checkpointMap[upsertType] });
     for await (const { updateId, ...data } of upserts) {
-      await send(response, { type: upsertType, ids: [updateId], data: mapSyncAssetV2(data) });
+      await send(response, {
+        type: upsertType,
+        ids: [updateId],
+        data: mapSyncAssetV2({ ...data, ownerId: options.userId }),
+      });
     }
   }
 
@@ -615,8 +619,12 @@ export class SyncService extends BaseService {
           options.userId,
         );
 
-        for await (const { updateId, ...data } of backfill) {
-          await send(response, { type: backfillType, ids: [createId, updateId], data: mapSyncAssetV2(data) });
+        for await (const { updateId, isShared, ...data } of backfill) {
+          await send(response, {
+            type: backfillType,
+            ids: [createId, updateId],
+            data: mapSyncAssetV2({ ...data, ownerId: isShared ? options.userId : data.ownerId }),
+          });
         }
 
         await sendEntityBackfillCompleteAck(response, backfillType, createId);
@@ -634,14 +642,18 @@ export class SyncService extends BaseService {
         { ...options, ack: updateCheckpoint },
         createCheckpoint,
       );
-      for await (const { updateId, ...data } of updates) {
-        await send(response, { type: updateType, ids: [updateId], data: mapSyncAssetV2(data) });
+      for await (const { updateId, isShared, ...data } of updates) {
+        await send(response, {
+          type: updateType,
+          ids: [updateId],
+          data: mapSyncAssetV2({ ...data, ownerId: isShared ? options.userId : data.ownerId }),
+        });
       }
     }
 
     const creates = this.syncRepository.albumAsset.getCreates({ ...options, ack: createCheckpoint });
     let isFirst = true;
-    for await (const { updateId, ...data } of creates) {
+    for await (const { updateId, isShared, ...data } of creates) {
       if (isFirst) {
         await send(response, {
           type: SyncEntityType.SyncAckV1,
@@ -651,7 +663,11 @@ export class SyncService extends BaseService {
         });
         isFirst = false;
       }
-      await send(response, { type: createType, ids: [updateId], data: mapSyncAssetV2(data) });
+      await send(response, {
+        type: createType,
+        ids: [updateId],
+        data: mapSyncAssetV2({ ...data, ownerId: isShared ? options.userId : data.ownerId }),
+      });
     }
   }
 
@@ -849,7 +865,7 @@ export class SyncService extends BaseService {
     const upsertType = SyncEntityType.StackV1;
     const upserts = this.syncRepository.stack.getUpserts({ ...options, ack: checkpointMap[upsertType] });
     for await (const { updateId, ...data } of upserts) {
-      await send(response, { type: upsertType, ids: [updateId], data });
+      await send(response, { type: upsertType, ids: [updateId], data: { ...data, ownerId: options.userId } });
     }
   }
 

@@ -1,6 +1,7 @@
 import { Kysely } from 'kysely';
 import { SyncEntityType, SyncRequestType } from 'src/enum.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
+import { LibraryRepository } from 'src/repositories/library.repository.js';
 import { DB } from 'src/schema/index.js';
 import { SyncTestContext } from 'test/medium.factory.js';
 import { factory } from 'test/small.factory.js';
@@ -8,7 +9,6 @@ import { getKyselyDB } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -120,5 +120,84 @@ describe(SyncEntityType.AssetV2, () => {
       expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
     ]);
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.AssetsV2]);
+  });
+
+  it('should sync an active shared-library asset owned by another user with ownerId projected to the syncing user', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const sharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const { asset } = await ctx.newAsset({ ownerId: user2.id, libraryId: sharedLibrary.id, isExternal: true });
+
+    const response = await ctx.syncStream(auth, [SyncRequestType.AssetsV2]);
+    expect(response).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({
+          id: asset.id,
+          ownerId: auth.user.id,
+          libraryId: sharedLibrary.id,
+        }),
+        type: SyncEntityType.AssetV2,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+
+    const dbAsset = await ctx.get(AssetRepository).getById(asset.id);
+    expect(dbAsset?.ownerId).toBe(user2.id);
+
+    await ctx.syncAckAll(auth, response);
+    await ctx.assertSyncIsComplete(auth, [SyncRequestType.AssetsV2]);
+  });
+
+  it('should not sync assets in non-shared or soft-deleted shared libraries to non-owners', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const privateLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: false });
+    const deletedSharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    await ctx.get(LibraryRepository).softDelete(deletedSharedLibrary.id);
+
+    await ctx.newAsset({ ownerId: user2.id, libraryId: privateLibrary.id, isExternal: true });
+    await ctx.newAsset({ ownerId: user2.id, libraryId: deletedSharedLibrary.id, isExternal: true });
+
+    await ctx.assertSyncIsComplete(auth, [SyncRequestType.AssetsV2]);
+  });
+
+  it('should sync shared-library asset deletions to non-owners even if the library was soft-deleted first', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const assetRepo = ctx.get(AssetRepository);
+    const { user: user2 } = await ctx.newUser();
+    const sharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const { asset: activeLibAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibrary.id,
+      isExternal: true,
+    });
+    const { asset: softDeletedLibAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibrary.id,
+      isExternal: true,
+    });
+
+    const initialResponse = await ctx.syncStream(auth, [SyncRequestType.AssetsV2]);
+    await ctx.syncAckAll(auth, initialResponse);
+
+    await assetRepo.remove(activeLibAsset);
+    await ctx.get(LibraryRepository).softDelete(sharedLibrary.id);
+    await assetRepo.remove(softDeletedLibAsset);
+
+    const deleteResponse = await ctx.syncStream(auth, [SyncRequestType.AssetsV2]);
+    expect(deleteResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: { assetId: activeLibAsset.id },
+        type: SyncEntityType.AssetDeleteV1,
+      },
+      {
+        ack: expect.any(String),
+        data: { assetId: softDeletedLibAsset.id },
+        type: SyncEntityType.AssetDeleteV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
   });
 });

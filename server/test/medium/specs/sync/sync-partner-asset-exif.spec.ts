@@ -7,7 +7,6 @@ import { getKyselyDB, wait } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -250,5 +249,60 @@ describe(SyncRequestType.PartnerAssetExifsV1, () => {
 
     await ctx.syncAckAll(auth, newResponse);
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.PartnerAssetExifsV1]);
+  });
+
+  it('should exclude partner asset exifs in active shared libraries from upserts and backfill', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const { user: user3 } = await ctx.newUser();
+    const sharedLibUser2 = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const sharedLibUser3 = await ctx.newLibrary({ ownerId: user3.id, shared: true });
+
+    const { asset: backfillPrivateAsset } = await ctx.newAsset({ ownerId: user3.id });
+    await ctx.newExif({ assetId: backfillPrivateAsset.id, make: 'Canon' });
+    const { asset: backfillSharedAsset } = await ctx.newAsset({
+      ownerId: user3.id,
+      libraryId: sharedLibUser3.id,
+      isExternal: true,
+    });
+    await ctx.newExif({ assetId: backfillSharedAsset.id, make: 'Nikon' });
+    await wait(2);
+
+    const { asset: privateAsset } = await ctx.newAsset({ ownerId: user2.id });
+    await ctx.newExif({ assetId: privateAsset.id, make: 'Sony' });
+    const { asset: sharedAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibUser2.id,
+      isExternal: true,
+    });
+    await ctx.newExif({ assetId: sharedAsset.id, make: 'Fuji' });
+    await ctx.newPartner({ sharedById: user2.id, sharedWithId: auth.user.id });
+
+    const response = await ctx.syncStream(auth, [SyncRequestType.PartnerAssetExifsV1]);
+    expect(response).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({ assetId: privateAsset.id }),
+        type: SyncEntityType.PartnerAssetExifV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, response);
+
+    await ctx.newPartner({ sharedById: user3.id, sharedWithId: auth.user.id });
+    const backfillResponse = await ctx.syncStream(auth, [SyncRequestType.PartnerAssetExifsV1]);
+    expect(backfillResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({ assetId: backfillPrivateAsset.id }),
+        type: SyncEntityType.PartnerAssetExifBackfillV1,
+      },
+      {
+        ack: expect.any(String),
+        data: {},
+        type: SyncEntityType.SyncAckV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
   });
 });

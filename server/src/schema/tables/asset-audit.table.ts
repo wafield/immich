@@ -12,6 +12,9 @@ export class AssetAuditTable {
   @Column({ type: 'uuid', index: true })
   ownerId!: string;
 
+  @Column({ type: 'boolean', default: false })
+  isShared!: Generated<boolean>;
+
   @CreateDateColumn({ default: () => 'clock_timestamp()', index: true })
   deletedAt!: Generated<Timestamp>;
 }

@@ -8,7 +8,6 @@ import { getKyselyDB, wait } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -341,5 +340,76 @@ describe(SyncRequestType.AlbumAssetsV2, () => {
         }),
       ]),
     );
+  });
+
+  it('should project ownerId and preserve isFavorite for shared-library album assets across create, update, and backfill', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const sharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const { asset: backfillAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibrary.id,
+      isExternal: true,
+      isFavorite: true,
+    });
+    const { album: album1 } = await ctx.newAlbum({ ownerId: user2.id });
+    const { album: album2 } = await ctx.newAlbum({ ownerId: user2.id });
+    await ctx.newAlbumAsset({ albumId: album2.id, assetId: backfillAsset.id });
+    await wait(2);
+
+    const { asset: createAsset } = await ctx.newAsset({
+      ownerId: user2.id,
+      libraryId: sharedLibrary.id,
+      isExternal: true,
+      isFavorite: true,
+      originalFileName: 'before',
+    });
+    await ctx.newAlbumAsset({ albumId: album1.id, assetId: createAsset.id });
+    await ctx.newAlbumUser({ albumId: album1.id, userId: auth.user.id, role: AlbumUserRole.Editor });
+
+    const createResponse = await ctx.syncStream(auth, [SyncRequestType.AlbumAssetsV2]);
+    expect(createResponse).toEqual([
+      updateSyncAck,
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({
+          id: createAsset.id,
+          ownerId: auth.user.id,
+          isFavorite: true,
+          originalFileName: 'before',
+        }),
+        type: SyncEntityType.AlbumAssetCreateV2,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, createResponse);
+
+    await ctx.get(AssetRepository).update({ id: createAsset.id, originalFileName: 'after' });
+    await ctx.newAlbumUser({ albumId: album2.id, userId: auth.user.id, role: AlbumUserRole.Editor });
+
+    const updateAndBackfillResponse = await ctx.syncStream(auth, [SyncRequestType.AlbumAssetsV2]);
+    expect(updateAndBackfillResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({
+          id: backfillAsset.id,
+          ownerId: auth.user.id,
+          isFavorite: true,
+        }),
+        type: SyncEntityType.AlbumAssetBackfillV2,
+      },
+      backfillSyncAck,
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({
+          id: createAsset.id,
+          ownerId: auth.user.id,
+          isFavorite: true,
+          originalFileName: 'after',
+        }),
+        type: SyncEntityType.AlbumAssetUpdateV2,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
   });
 });

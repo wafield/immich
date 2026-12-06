@@ -8,7 +8,6 @@ import { getKyselyDB } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = async (db?: Kysely<DB>) => {
   const ctx = new SyncTestContext(db || defaultDatabase);
   const { auth, user, session } = await ctx.newSyncAuthUser();
@@ -430,6 +429,62 @@ describe(SyncEntityType.AssetOcrDeleteV1, () => {
           id: expect.any(String),
         },
         type: 'AssetOcrDeleteV1',
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+  });
+
+  it('should sync asset OCR upserts and deletions for an active shared-library asset owned by another user', async () => {
+    const { auth, ctx } = await setup(await getKyselyDB());
+    const { user: user2 } = await ctx.newUser();
+    const sharedLibrary = await ctx.newLibrary({ ownerId: user2.id, shared: true });
+    const { asset } = await ctx.newAsset({ ownerId: user2.id, libraryId: sharedLibrary.id, isExternal: true });
+    const ocrRepo = ctx.get(OcrRepository);
+
+    await ocrRepo.upsert(
+      asset.id,
+      [
+        {
+          assetId: asset.id,
+          x1: 0.1,
+          y1: 0.2,
+          x2: 0.9,
+          y2: 0.2,
+          x3: 0.9,
+          y3: 0.8,
+          x4: 0.1,
+          y4: 0.8,
+          boxScore: 0.95,
+          textScore: 0.92,
+          text: 'Shared Text',
+          isVisible: true,
+        },
+      ],
+      'Shared Text',
+    );
+
+    const createResponse = await ctx.syncStream(auth, [SyncRequestType.AssetOcrV1]);
+    expect(createResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({
+          assetId: asset.id,
+          text: 'Shared Text',
+          isVisible: true,
+        }),
+        type: SyncEntityType.AssetOcrV1,
+      },
+      expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
+    ]);
+    await ctx.syncAckAll(auth, createResponse);
+
+    await ocrRepo.upsert(asset.id, [], '');
+    const deleteResponse = await ctx.syncStream(auth, [SyncRequestType.AssetOcrV1]);
+    expect(deleteResponse).toEqual([
+      {
+        ack: expect.any(String),
+        data: expect.objectContaining({ assetId: asset.id }),
+        type: SyncEntityType.AssetOcrDeleteV1,
       },
       expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
     ]);

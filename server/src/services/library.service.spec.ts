@@ -4,7 +4,7 @@ import path from 'node:path';
 import { vitest } from 'vitest';
 import { JOBS_LIBRARY_PAGINATION_SIZE } from 'src/constants.js';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
-import { CreateLibraryDto, mapLibrary, UpdateLibraryDto } from 'src/dtos/library.dto.js';
+import { CreateLibraryDto, UpdateLibraryDto, mapLibrary } from 'src/dtos/library.dto.js';
 import { AssetStatus, AssetType, CronJob, ImmichWorker, JobName, JobStatus } from 'src/enum.js';
 import { LibraryService } from 'src/services/library.service.js';
 import type { ILibraryBulkIdsJob, ILibraryFileJob } from 'src/types.js';
@@ -798,17 +798,15 @@ describe(LibraryService.name, () => {
         .mockRejectedValueOnce(dbError);
 
       mocks.library.get.mockResolvedValue(library);
-      mocks.asset.getByChecksums
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: duplicateAsset.id,
-            checksum: duplicateAsset.checksum,
-            deletedAt: null,
-            originalPath: duplicateAsset.originalPath,
-            libraryName: null,
-          },
-        ]);
+      mocks.asset.getByChecksums.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: duplicateAsset.id,
+          checksum: duplicateAsset.checksum,
+          deletedAt: null,
+          originalPath: duplicateAsset.originalPath,
+          libraryName: null,
+        },
+      ]);
       mocks.notification.create.mockResolvedValue({ id: 'notification-id' } as any);
 
       await expect(sut.handleSyncFiles(mockLibraryJob)).resolves.toBe(JobStatus.Success);
@@ -1206,19 +1204,50 @@ describe(LibraryService.name, () => {
       mocks.library.update.mockResolvedValue(library);
 
       await expect(sut.update('library-id', { shared: true })).resolves.toEqual(mapLibrary(library));
-      expect(mocks.library.update).toHaveBeenCalledWith(
-        'library-id',
-        expect.objectContaining({ shared: true }),
-      );
+      expect(mocks.library.update).toHaveBeenCalledWith('library-id', expect.objectContaining({ shared: true }));
+      expect(mocks.session.markAllPendingSyncReset).not.toHaveBeenCalled();
+    });
+
+    it('should mark all sessions pending sync reset when shared is enabled', async () => {
+      const library = factory.library({ shared: false });
+      const updatedLibrary = factory.library({ ...library, shared: true });
+
+      mocks.library.get.mockResolvedValue(library);
+      mocks.library.update.mockResolvedValue(updatedLibrary);
+      mocks.session.markAllPendingSyncReset.mockResolvedValue();
+
+      await expect(sut.update('library-id', { shared: true })).resolves.toEqual(mapLibrary(updatedLibrary));
+      expect(mocks.session.markAllPendingSyncReset).toHaveBeenCalledTimes(1);
+    });
+
+    it('should mark all sessions pending sync reset when shared is disabled', async () => {
+      const library = factory.library({ shared: true });
+      const updatedLibrary = factory.library({ ...library, shared: false });
+
+      mocks.library.get.mockResolvedValue(library);
+      mocks.library.update.mockResolvedValue(updatedLibrary);
+      mocks.session.markAllPendingSyncReset.mockResolvedValue();
+
+      await expect(sut.update('library-id', { shared: false })).resolves.toEqual(mapLibrary(updatedLibrary));
+      expect(mocks.session.markAllPendingSyncReset).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not mark sessions pending sync reset when shared is omitted', async () => {
+      const library = factory.library({ shared: false });
+      const updatedLibrary = factory.library({ ...library, name: 'Renamed' });
+
+      mocks.library.get.mockResolvedValue(library);
+      mocks.library.update.mockResolvedValue(updatedLibrary);
+
+      await expect(sut.update('library-id', { name: 'Renamed' })).resolves.toEqual(mapLibrary(updatedLibrary));
+      expect(mocks.session.markAllPendingSyncReset).not.toHaveBeenCalled();
     });
 
     it('should reject enabling automatedDailyMove if no uploadPath is configured', async () => {
       const library = factory.library({ uploadPath: null });
       mocks.library.get.mockResolvedValue(library);
 
-      await expect(sut.update('library-id', { automatedDailyMove: true })).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(sut.update('library-id', { automatedDailyMove: true })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('should reject enabling automatedDailyMove if uploadPath does not exist on disk', async () => {
@@ -1226,9 +1255,7 @@ describe(LibraryService.name, () => {
       mocks.library.get.mockResolvedValue(library);
       mocks.storage.existsSync.mockReturnValue(false);
 
-      await expect(sut.update('library-id', { automatedDailyMove: true })).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(sut.update('library-id', { automatedDailyMove: true })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('should clear automatedDailyMove from other libraries owned by same user and update target library', async () => {
@@ -1243,9 +1270,7 @@ describe(LibraryService.name, () => {
       mocks.library.clearDailyMoveForOwner.mockResolvedValue([]);
       mocks.library.update.mockResolvedValue(updatedLibrary);
 
-      await expect(sut.update('library-id', { automatedDailyMove: true })).resolves.toEqual(
-        mapLibrary(updatedLibrary),
-      );
+      await expect(sut.update('library-id', { automatedDailyMove: true })).resolves.toEqual(mapLibrary(updatedLibrary));
 
       expect(mocks.library.clearDailyMoveForOwner).toHaveBeenCalledWith('user-1', 'library-id');
       expect(mocks.library.update).toHaveBeenCalledWith(
@@ -1258,9 +1283,7 @@ describe(LibraryService.name, () => {
       const library = factory.library({ uploadPath: null });
       mocks.library.get.mockResolvedValue(library);
 
-      await expect(sut.update('library-id', { isUploadDestination: true })).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(sut.update('library-id', { isUploadDestination: true })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('should reject enabling isUploadDestination if uploadPath does not exist on disk', async () => {
@@ -1268,9 +1291,7 @@ describe(LibraryService.name, () => {
       mocks.library.get.mockResolvedValue(library);
       mocks.storage.existsSync.mockReturnValue(false);
 
-      await expect(sut.update('library-id', { isUploadDestination: true })).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(sut.update('library-id', { isUploadDestination: true })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('should clear isUploadDestination from other libraries owned by same user and update target library', async () => {

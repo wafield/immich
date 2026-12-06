@@ -12,6 +12,9 @@ export class StackAuditTable {
   @Column({ type: 'uuid' })
   userId!: string;
 
+  @Column({ type: 'boolean', default: false })
+  isShared!: Generated<boolean>;
+
   @CreateDateColumn({ default: () => 'clock_timestamp()', index: true })
   deletedAt!: Generated<Timestamp>;
 }

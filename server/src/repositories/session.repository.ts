@@ -144,4 +144,9 @@ export class SessionRepository {
       ]);
     });
   }
+
+  @GenerateSql()
+  async markAllPendingSyncReset() {
+    await this.db.updateTable('session').set({ isPendingSyncReset: true }).execute();
+  }
 }

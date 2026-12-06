@@ -113,9 +113,10 @@ export const asset_delete_audit = registerFunction({
   language: 'PLPGSQL',
   body: `
     BEGIN
-      INSERT INTO asset_audit ("assetId", "ownerId")
-      SELECT "id", "ownerId"
-      FROM OLD;
+      INSERT INTO asset_audit ("assetId", "ownerId", "isShared")
+      SELECT o."id", o."ownerId", COALESCE(l."shared", false)
+      FROM OLD o
+      LEFT JOIN library l ON l."id" = o."libraryId";
       RETURN NULL;
     END`,
 });
@@ -214,9 +215,11 @@ export const stack_delete_audit = registerFunction({
   language: 'PLPGSQL',
   body: `
     BEGIN
-      INSERT INTO stack_audit ("stackId", "userId")
-      SELECT "id", "ownerId"
-      FROM OLD;
+      INSERT INTO stack_audit ("stackId", "userId", "isShared")
+      SELECT o."id", o."ownerId", COALESCE(l."shared", false)
+      FROM OLD o
+      LEFT JOIN asset a ON a."id" = o."primaryAssetId"
+      LEFT JOIN library l ON l."id" = a."libraryId";
       RETURN NULL;
     END`,
 });
