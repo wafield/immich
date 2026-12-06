@@ -12,6 +12,7 @@ export enum AssetSyncResult {
   UPDATE,
   OFFLINE,
   CHECK_OFFLINE,
+  DELETE,
 }
 
 @Injectable()

@@ -356,6 +356,9 @@ export class AssetService extends BaseService {
     if (asset.livePhotoVideoId) {
       const count = await this.assetRepository.getLivePhotoCount(asset.livePhotoVideoId);
       if (count === 0) {
+        if (deleteOnDisk) {
+          await this.assetRepository.updateAll([asset.livePhotoVideoId], { status: AssetStatus.Deleted });
+        }
         await this.jobRepository.queue({
           name: JobName.AssetDelete,
           data: { id: asset.livePhotoVideoId, deleteOnDisk },

@@ -660,6 +660,12 @@ describe(AssetService.name, () => {
 
       await sut.handleAssetDeletion({ id: asset.id, deleteOnDisk: true });
 
+      if (deleteOnDisk) {
+        expect(mocks.asset.updateAll).toHaveBeenCalledWith([motionAsset.id], { status: AssetStatus.Deleted });
+      } else {
+        expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+      }
+
       expect(mocks.job.queue.mock.calls).toEqual([
         [{ name: JobName.AssetDelete, data: { id: motionAsset.id, deleteOnDisk } }],
         [{ name: JobName.FileDelete, data: { files: deleteOnDisk ? [asset.files[0].path, asset.originalPath] : [] } }],

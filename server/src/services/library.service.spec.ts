@@ -5,7 +5,7 @@ import { vitest } from 'vitest';
 import { JOBS_LIBRARY_PAGINATION_SIZE } from 'src/constants.js';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
 import { CreateLibraryDto, mapLibrary, UpdateLibraryDto } from 'src/dtos/library.dto.js';
-import { AssetType, CronJob, ImmichWorker, JobName, JobStatus } from 'src/enum.js';
+import { AssetStatus, AssetType, CronJob, ImmichWorker, JobName, JobStatus } from 'src/enum.js';
 import { LibraryService } from 'src/services/library.service.js';
 import type { ILibraryBulkIdsJob, ILibraryFileJob } from 'src/types.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
@@ -405,7 +405,7 @@ describe(LibraryService.name, () => {
   });
 
   describe('handleSyncAssets', () => {
-    it('should offline assets no longer on disk', async () => {
+    it('should immediately queue deletion for assets no longer on disk', async () => {
       const asset = AssetFactory.create({ libraryId: 'library-id', isExternal: true });
       const mockAssetJob: ILibraryBulkIdsJob = {
         assetIds: [asset.id],
@@ -421,13 +421,13 @@ describe(LibraryService.name, () => {
 
       await expect(sut.handleSyncAssets(mockAssetJob)).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.asset.updateAll).toHaveBeenCalledWith([asset.id], {
-        isOffline: true,
-        deletedAt: expect.anything(),
-      });
+      expect(mocks.job.queueAll).toHaveBeenCalledWith([
+        { name: JobName.AssetDelete, data: { id: asset.id, deleteOnDisk: false } },
+      ]);
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
     });
 
-    it('should set assets deleted from disk as offline', async () => {
+    it('should immediately queue deletion for assets unreadable on disk', async () => {
       const asset = AssetFactory.create({ libraryId: 'library-id', isExternal: true });
       const mockAssetJob: ILibraryBulkIdsJob = {
         assetIds: [asset.id],
@@ -443,13 +443,13 @@ describe(LibraryService.name, () => {
 
       await expect(sut.handleSyncAssets(mockAssetJob)).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.asset.updateAll).toHaveBeenCalledWith([asset.id], {
-        isOffline: true,
-        deletedAt: expect.anything(),
-      });
+      expect(mocks.job.queueAll).toHaveBeenCalledWith([
+        { name: JobName.AssetDelete, data: { id: asset.id, deleteOnDisk: false } },
+      ]);
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
     });
 
-    it('should do nothing with offline assets deleted from disk', async () => {
+    it('should queue deletion for previously offlined active assets still missing from disk', async () => {
       const asset = AssetFactory.create({ isOffline: true, deletedAt: newDate() });
       const mockAssetJob: ILibraryBulkIdsJob = {
         assetIds: [asset.id],
@@ -465,7 +465,70 @@ describe(LibraryService.name, () => {
 
       await expect(sut.handleSyncAssets(mockAssetJob)).resolves.toBe(JobStatus.Success);
 
+      expect(mocks.job.queueAll).toHaveBeenCalledWith([
+        { name: JobName.AssetDelete, data: { id: asset.id, deleteOnDisk: false } },
+      ]);
       expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+    });
+
+    it('should offline trashed assets missing from disk', async () => {
+      const asset = AssetFactory.create({ status: AssetStatus.Trashed, isOffline: false, deletedAt: newDate() });
+      const mockAssetJob: ILibraryBulkIdsJob = {
+        assetIds: [asset.id],
+        libraryId: newUuid(),
+        importPaths: ['/data/user2'],
+        exclusionPatterns: [],
+        totalAssets: 1,
+        progressCounter: 0,
+      };
+
+      mocks.assetJob.getForSyncAssets.mockResolvedValue([asset]);
+      mocks.storage.stat.mockRejectedValue(new Error('Could not read file'));
+
+      await expect(sut.handleSyncAssets(mockAssetJob)).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.asset.updateAll).toHaveBeenCalledWith([asset.id], { isOffline: true });
+      expect(mocks.job.queueAll).not.toHaveBeenCalled();
+    });
+
+    it('should do nothing with offline trashed assets still missing from disk', async () => {
+      const asset = AssetFactory.create({ status: AssetStatus.Trashed, isOffline: true, deletedAt: newDate() });
+      const mockAssetJob: ILibraryBulkIdsJob = {
+        assetIds: [asset.id],
+        libraryId: newUuid(),
+        importPaths: ['/data/user2'],
+        exclusionPatterns: [],
+        totalAssets: 1,
+        progressCounter: 0,
+      };
+
+      mocks.assetJob.getForSyncAssets.mockResolvedValue([asset]);
+      mocks.storage.stat.mockRejectedValue(new Error('Could not read file'));
+
+      await expect(sut.handleSyncAssets(mockAssetJob)).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+      expect(mocks.job.queueAll).not.toHaveBeenCalled();
+    });
+
+    it('should do nothing with deleted assets missing from disk', async () => {
+      const asset = AssetFactory.create({ status: AssetStatus.Deleted, deletedAt: newDate() });
+      const mockAssetJob: ILibraryBulkIdsJob = {
+        assetIds: [asset.id],
+        libraryId: newUuid(),
+        importPaths: ['/data/user2'],
+        exclusionPatterns: [],
+        totalAssets: 1,
+        progressCounter: 0,
+      };
+
+      mocks.assetJob.getForSyncAssets.mockResolvedValue([asset]);
+      mocks.storage.stat.mockRejectedValue(new Error('Could not read file'));
+
+      await expect(sut.handleSyncAssets(mockAssetJob)).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+      expect(mocks.job.queueAll).not.toHaveBeenCalled();
     });
 
     it('should un-trash an asset previously marked as offline', async () => {

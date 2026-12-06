@@ -656,7 +656,7 @@ export class LibraryService extends BaseService {
     const assets = await this.assetJobRepository.getForSyncAssets(job.assetIds);
     const isInLibrary = createLibraryMatcher(job);
 
-    const assetIdsToOffline: string[] = [];
+    const assetIdsToDelete: string[] = [];
     const trashedAssetIdsToOffline: string[] = [];
     const assetIdsToOnline: string[] = [];
     const trashedAssetIdsToOnline: string[] = [];
@@ -676,12 +676,12 @@ export class LibraryService extends BaseService {
         case AssetSyncResult.DO_NOTHING: {
           break;
         }
+        case AssetSyncResult.DELETE: {
+          assetIdsToDelete.push(asset.id);
+          break;
+        }
         case AssetSyncResult.OFFLINE: {
-          if (asset.status === AssetStatus.Trashed) {
-            trashedAssetIdsToOffline.push(asset.id);
-          } else {
-            assetIdsToOffline.push(asset.id);
-          }
+          trashedAssetIdsToOffline.push(asset.id);
           break;
         }
         case AssetSyncResult.UPDATE: {
@@ -708,8 +708,12 @@ export class LibraryService extends BaseService {
     }
 
     const promises = [];
-    if (assetIdsToOffline.length > 0) {
-      promises.push(this.assetRepository.updateAll(assetIdsToOffline, { isOffline: true, deletedAt: new Date() }));
+    if (assetIdsToDelete.length > 0) {
+      promises.push(
+        this.jobRepository.queueAll(
+          assetIdsToDelete.map((id) => ({ name: JobName.AssetDelete, data: { id, deleteOnDisk: false } })),
+        ),
+      );
     }
 
     if (trashedAssetIdsToOffline.length > 0) {
@@ -730,10 +734,16 @@ export class LibraryService extends BaseService {
 
     await Promise.all(promises);
 
-    const remainingCount = assets.length - assetIdsToOffline.length - assetIdsToUpdate.length - assetIdsToOnline.length;
+    const remainingCount =
+      assets.length -
+      assetIdsToDelete.length -
+      trashedAssetIdsToOffline.length -
+      assetIdsToUpdate.length -
+      assetIdsToOnline.length -
+      trashedAssetIdsToOnline.length;
     const cumulativePercentage = ((100 * job.progressCounter) / job.totalAssets).toFixed(1);
     this.logger.log(
-      `Checked existing asset(s): ${assetIdsToOffline.length + trashedAssetIdsToOffline.length} offlined, ${assetIdsToOnline.length + trashedAssetIdsToOnline.length} onlined, ${assetIdsToUpdate.length} updated, ${remainingCount} unchanged of current batch of ${assets.length} (Total progress: ${job.progressCounter} of ${job.totalAssets}, ${cumulativePercentage} %) in library ${job.libraryId}.`,
+      `Checked existing asset(s): ${assetIdsToDelete.length} deleted, ${trashedAssetIdsToOffline.length} offlined, ${assetIdsToOnline.length + trashedAssetIdsToOnline.length} onlined, ${assetIdsToUpdate.length} updated, ${remainingCount} unchanged of current batch of ${assets.length} (Total progress: ${job.progressCounter} of ${job.totalAssets}, ${cumulativePercentage} %) in library ${job.libraryId}.`,
     );
 
     return JobStatus.Success;
@@ -750,18 +760,28 @@ export class LibraryService extends BaseService {
     stat: Stats | null,
   ): AssetSyncResult {
     if (!stat) {
-      // File not found on disk or permission error
-      if (asset.isOffline) {
-        this.logger.verbose(
-          `Asset ${asset.originalPath} is still not accessible, keeping offline in library ${asset.libraryId}`,
-        );
+      if (asset.status === AssetStatus.Deleted) {
         return AssetSyncResult.DO_NOTHING;
       }
 
+      if (asset.status === AssetStatus.Trashed) {
+        if (asset.isOffline) {
+          this.logger.verbose(
+            `Asset ${asset.originalPath} is still not accessible, keeping offline in library ${asset.libraryId}`,
+          );
+          return AssetSyncResult.DO_NOTHING;
+        }
+
+        this.logger.debug(
+          `Asset ${asset.originalPath} is no longer on disk or is inaccessible because of permissions, marking offline in library ${asset.libraryId}`,
+        );
+        return AssetSyncResult.OFFLINE;
+      }
+
       this.logger.debug(
-        `Asset ${asset.originalPath} is no longer on disk or is inaccessible because of permissions, marking offline in library ${asset.libraryId}`,
+        `Asset ${asset.originalPath} is no longer on disk or is inaccessible because of permissions, queuing removal from library ${asset.libraryId}`,
       );
-      return AssetSyncResult.OFFLINE;
+      return AssetSyncResult.DELETE;
     }
 
     if (asset.isOffline && asset.status !== AssetStatus.Deleted) {

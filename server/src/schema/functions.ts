@@ -129,6 +129,7 @@ export const asset_delete_tombstone = registerFunction({
       INSERT INTO deleted_asset_tombstone ("assetId", "ownerId", "checksum")
       SELECT DISTINCT ON ("ownerId", "checksum") "id", "ownerId", "checksum"
       FROM OLD
+      WHERE "status" IN ('trashed', 'deleted')
       ON CONFLICT ("ownerId", "checksum") DO NOTHING;
       RETURN NULL;
     END`,

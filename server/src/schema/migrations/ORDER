@@ -114,3 +114,4 @@
 1792568637987-AddAssetOwnerIdUpdateIdIndex
 1794155204123-AddIsUploadDestinationToLibrary
 1794161516821-AddDeletedAssetTombstoneTable
+1796533689165-FilterAssetDeleteTombstoneByStatus
