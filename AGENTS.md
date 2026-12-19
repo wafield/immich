@@ -1,5 +1,25 @@
 # AGENTS.md
 
+This repository is a downstream fork of the upstream [Immich](https://github.com/immich-app/immich) project. Because upstream Immich is very active, syncing and merging upstream updates is a frequent workflow. Follow the fork-specific rules below first; the original upstream `AGENTS.md` is preserved below for reference (FYI).
+
+## Fork & Downstream Rules
+
+### Merging Upstream Changes & Resolving Conflicts
+
+- **Prefer upstream for infrastructure, dependencies, and chores**: When a conflict involves infrastructure, build/tooling config, underlying package/dependency updates, or `chore` changes without user-facing impact, adopt the upstream changes as much as possible.
+- **Preserve downstream custom changes**: Keep this fork's custom changes intact as much as possible while adapting them to upstream refactors. Before resolving conflicts in areas touched by downstream features, check the `designs/` directory for design docs describing our custom behavior, schema/migrations, and merge preservation checklists.
+- **Escalate feature-level conflicts**: If there is a clear feature-level conflict (where upstream behavior and downstream behavior directly clash or require a product/behavioral decision), stop and alert the user so they can decide what the intended behavior should be.
+
+### Documenting Major Feature Changes
+
+- For any major custom feature change made in this fork, add a design document in the `designs/` directory following the naming convention and guidelines in `designs/AGENTS.md`.
+
+---
+
+## Upstream Immich AGENTS.md (FYI)
+
+> **FYI:** Everything below this line comes from the upstream Immich repository's `AGENTS.md` and is kept here for reference. Upstream contribution/PR policies (such as PR restrictions or feature freezes) apply to upstream contributions rather than this fork, while the repository layout, `mise` tasks, generated-file rules, and skills remain useful reference.
+
 Immich monorepo: `server/` (NestJS API + job workers), `web/` (SvelteKit SPA), `mobile/` (Flutter), `native/` (Rust core for mobile), `machine-learning/` (FastAPI + ONNX), `e2e/` (API + Playwright tests), `packages/` (`@immich/sdk`, `@immich/cli`, plugin SDK/core, release scripts), `open-api/`, `i18n/`, `docs/`. Before changing code in `server/`, `web/`, `mobile/`, `native/`, `machine-learning/` or `e2e/`, read that folder's `AGENTS.md`.
 
 ## Rules
