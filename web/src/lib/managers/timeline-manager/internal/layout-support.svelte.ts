@@ -10,7 +10,7 @@ export function updateGeometry(timelineManager: TimelineManager, month: Timeline
   }
   if (!month.isLoaded) {
     const viewportWidth = timelineManager.viewportWidth;
-    if (!month.isHeightActual) {
+    if (!month.isHeightActual && viewportWidth > 0) {
       const unwrappedWidth = (3 / 2) * month.assetsCount * timelineManager.rowHeight * (7 / 10);
       const rows = Math.ceil(unwrappedWidth / viewportWidth);
       const assetInfoBarHeight = timelineManager.assetInfoDisplay !== AssetInfoDisplay.NONE ? AssetInfoBarHeight : 0;
@@ -23,7 +23,7 @@ export function updateGeometry(timelineManager: TimelineManager, month: Timeline
   layoutTimelineMonth(timelineManager, month, noDefer);
 }
 
-export function layoutTimelineMonth(timelineManager: TimelineManager, month: TimelineMonth, noDefer: boolean = false) {
+function layoutTimelineMonth(timelineManager: TimelineManager, month: TimelineMonth, noDefer: boolean = false) {
   let cumulativeHeight = 0;
   let cumulativeWidth = 0;
   let currentRowHeight = 0;

@@ -55,7 +55,7 @@
 </script>
 
 <script lang="ts">
-  import { shortcuts } from '#lib/actions/shortcut.ts';
+  import { shortcuts } from '@immich/ui';
   import { normalizeSearchString } from '#lib/utils/string-utils.ts';
   import { Badge, Checkbox, Icon, IconButton, Label } from '@immich/ui';
   import { mdiCheck, mdiClose, mdiMagnify } from '@mdi/js';
@@ -201,7 +201,7 @@
       type="text"
       bind:value={searchQuery}
       {@attach forceFocusInput}
-      use:shortcuts={[
+      {@attach shortcuts([
         {
           shortcut: { key: 'ArrowUp' },
           onShortcut: () => {
@@ -216,7 +216,7 @@
         },
         {
           shortcut: { key: 'Enter' },
-          onShortcut: (event) => {
+          onShortcut: (event: KeyboardEvent) => {
             event.preventDefault();
             if (selectedIndex !== undefined && filteredOptions[selectedIndex]) {
               handleSelect(filteredOptions[selectedIndex]);
@@ -225,12 +225,12 @@
         },
         {
           shortcut: { key: 'Escape' },
-          onShortcut: (event) => {
+          onShortcut: (event: KeyboardEvent) => {
             event.stopPropagation();
             searchQuery = '';
           },
         },
-      ]}
+      ])}
     />
 
     {#if searchQuery}

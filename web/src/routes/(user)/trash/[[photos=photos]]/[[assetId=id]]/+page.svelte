@@ -4,8 +4,8 @@
   import EmptyPlaceholder from '#lib/components/shared-components/EmptyPlaceholder.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import Timeline from '#lib/components/timeline/Timeline.svelte';
-  import DeleteAssets from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
-  import SelectAllAssets from '#lib/components/timeline/actions/SelectAllAction.svelte';
+  import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
+  import SelectAllAction from '#lib/components/timeline/actions/SelectAllAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
   import AssetAddToAlbumModal from '#lib/modals/AssetAddToAlbumModal.svelte';
@@ -22,7 +22,7 @@
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
   import type { PageData } from './$types';
-  import RestoreAssets from './RestoreAction.svelte';
+  import RestoreAction from './RestoreAction.svelte';
 
   const query = createPreloadedQuery(getUserConfigQuery);
   const config = $derived(query.data);
@@ -83,13 +83,7 @@
     title={data.meta.title}
     scrollbar={false}
   >
-    <Timeline
-      enableRouting={true}
-      bind:timelineManager
-      {options}
-      assetInteraction={assetMultiSelectManager}
-      onEscape={handleEscape}
-    >
+    <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager}>
       <p class="p-4 font-medium text-gray-500/60 dark:text-gray-300/60">
         {$t('trashed_items_will_be_permanently_deleted_after', {
           values: { days: config.trash.days },
@@ -104,9 +98,9 @@
 
 {#if assetMultiSelectManager.selectionActive}
   <AssetSelectControlBar>
-    <SelectAllAssets {timelineManager} assetInteraction={assetMultiSelectManager} />
-    <DeleteAssets force onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)} />
-    <RestoreAssets onRestore={(assetIds) => timelineManager.removeAssets(assetIds)} />
+    <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
+    <DeleteAssetsAction force onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)} />
+    <RestoreAction onRestore={(assetIds) => timelineManager.removeAssets(assetIds)} />
     <ActionButton action={AddToAlbum} />
   </AssetSelectControlBar>
 {/if}

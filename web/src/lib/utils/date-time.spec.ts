@@ -1,10 +1,10 @@
-import { locale } from '#lib/stores/preferences.store.ts';
+import { localeSetting } from '#lib/stores/preferences.store.ts';
 import { DateTime } from 'luxon';
 import { formatUtcOffset, getAlbumDateRange, getRelativeTime, getShortDateRange } from './date-time';
 
 describe('getShortDateRange', () => {
   afterEach(() => {
-    locale.set('en');
+    localeSetting.set('en');
   });
 
   it('should correctly return long month if start and end date are within the same month', () => {
@@ -20,12 +20,12 @@ describe('getShortDateRange', () => {
   });
 
   it('should use the correct locale to return month range', () => {
-    locale.set('fr');
+    localeSetting.set('fr');
     expect(getShortDateRange('2022-01-01T00:00:00.000Z', '2022-02-01T00:00:00.000Z')).toEqual('janv.–févr. 2022');
   });
 
   it('should use the correct locale to return month-year range', () => {
-    locale.set('fr');
+    localeSetting.set('fr');
     expect(getShortDateRange('2021-12-01T00:00:00.000Z', '2022-01-01T00:00:00.000Z')).toEqual('déc. 2021 – janv. 2022');
   });
 });
@@ -40,9 +40,9 @@ describe('getAlbumDateRange', () => {
   });
 
   it('should use the proper locale', () => {
-    locale.set('fr');
+    localeSetting.set('fr');
     expect(getAlbumDateRange('2020-03-26T12:00:00Z', '2021-12-01T00:00:00Z')).toEqual('26 mars 2020 – 1 déc. 2021');
-    locale.set('en');
+    localeSetting.set('en');
   });
 });
 
@@ -50,7 +50,7 @@ describe('getRelativeTime', () => {
   const base = DateTime.fromISO('2023-06-15T12:00:00.000Z');
 
   beforeEach(() => {
-    locale.set('en');
+    localeSetting.set('en');
   });
 
   it('returns empty string for invalid date', () => {
@@ -92,7 +92,7 @@ describe('getRelativeTime', () => {
   });
 
   it('respects the active locale store', () => {
-    locale.set('fr');
+    localeSetting.set('fr');
     expect(getRelativeTime('2023-06-12T12:00:00.000Z', undefined, { base })).toEqual('il y a 3 jours');
   });
 

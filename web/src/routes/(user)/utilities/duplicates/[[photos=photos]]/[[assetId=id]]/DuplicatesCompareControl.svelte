@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { shortcuts } from '#lib/actions/shortcut.ts';
   import Portal from '#lib/elements/Portal.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
@@ -14,7 +13,9 @@
   } from '#lib/utils/duplicate-utils.ts';
   import { navigate } from '#lib/utils/navigation.ts';
   import { getAssetInfo, type AssetResponseDto } from '@immich/sdk';
-  import { Button, HStack, Icon, IconButton, modalManager } from '@immich/ui';
+  import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
+  import { queryClient } from '#lib/queries/client.ts';
+  import { Button, HStack, Icon, IconButton, modalManager, shortcuts } from '@immich/ui';
   import {
     mdiCheck,
     mdiChevronDown,
@@ -115,7 +116,7 @@
   };
 
   const onViewAsset = async ({ id }: AssetResponseDto) => {
-    const asset = await getAssetInfo({ ...authManager.params, id });
+    const asset = await queryClient.query(getAssetInfoQuery({ ...authManager.params, id }));
     assetViewerManager.setAsset(asset);
     await navigate({ targetRoute: 'current', assetId: asset.id });
   };
@@ -139,8 +140,8 @@
   });
 </script>
 
-<svelte:document
-  use:shortcuts={[
+<svelte:window
+  {@attach shortcuts([
     { shortcut: { key: 'a' }, onShortcut: onSelectAll },
     {
       shortcut: { key: 's' },
@@ -149,7 +150,7 @@
     { shortcut: { key: 'd' }, onShortcut: onSelectNone },
     { shortcut: { key: 'c', shift: true }, onShortcut: handleResolve },
     { shortcut: { key: 's', shift: true }, onShortcut: handleStack },
-  ]}
+  ])}
 />
 
 <div class="flex w-full flex-wrap place-content-end justify-between p-2">

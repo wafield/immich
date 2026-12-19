@@ -15,6 +15,7 @@ import {
   asset_face_audit,
   asset_metadata_audit,
   asset_ocr_delete_audit,
+  asset_ocr_set_is_pending_reset,
   f_concat_ws,
   f_unaccent,
   immich_uuid_v7,
@@ -52,6 +53,7 @@ import { AssetMetadataAuditTable } from 'src/schema/tables/asset-metadata-audit.
 import { AssetMetadataTable } from 'src/schema/tables/asset-metadata.table.js';
 import { AssetOcrAuditTable } from 'src/schema/tables/asset-ocr-audit.table.js';
 import { AssetOcrTable } from 'src/schema/tables/asset-ocr.table.js';
+import { AssetUploadTable } from 'src/schema/tables/asset-upload.table.js';
 import { AssetTable } from 'src/schema/tables/asset.table.js';
 import { AuthChallengeTable } from 'src/schema/tables/auth-challenge.table.js';
 import { ClusterGroupRequestTable } from 'src/schema/tables/cluster-group-request.table.js';
@@ -123,6 +125,7 @@ export class ImmichDatabase {
     AssetFaceTable,
     AssetFaceAuditTable,
     AssetMetadataTable,
+    AssetUploadTable,
     AssetMetadataAuditTable,
     AssetJobStatusTable,
     AssetOcrTable,
@@ -201,6 +204,7 @@ export class ImmichDatabase {
     asset_metadata_audit,
     asset_face_audit,
     asset_ocr_delete_audit,
+    asset_ocr_set_is_pending_reset,
     album_user_delete,
   ];
 
@@ -249,6 +253,7 @@ export interface DB {
   asset_job_status: AssetJobStatusTable;
   asset_ocr: AssetOcrTable;
   asset_ocr_audit: AssetOcrAuditTable;
+  asset_upload: AssetUploadTable;
   asset_audio: AssetAudioTable;
   asset_video: AssetVideoTable;
   asset_keyframe: AssetKeyframeTable;

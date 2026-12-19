@@ -2,9 +2,9 @@ export const removeAccents = (str: string) => {
   return str.normalize('NFD').replaceAll(/[\u{300}-\u{36F}]/gu, '');
 };
 
-export const normalizeSearchString = (str: string) => {
+export const normalizeSearchString = (str: string | null) => {
   return removeAccents(
-    str
+    (str ?? '')
       .normalize('NFKC')
 
       // Normalize +s and -s in order to match en-dash, em-dash etc. with ASCII chars.

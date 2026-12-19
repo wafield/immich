@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Stats } from 'node:fs';
 import path from 'node:path';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
@@ -93,6 +94,43 @@ describe(StorageTemplateService.name, () => {
         weekOptions: ['W', 'WW'],
         yearOptions: ['y', 'yy'],
       });
+    });
+  });
+
+  describe('getAdminStorageTemplateOptions', () => {
+    it('should send back an example path for each preset', () => {
+      const { presets } = sut.getAdminStorageTemplateOptions();
+
+      expect(presets.map(({ template }) => template)).toEqual(sut.getStorageTemplateOptions().presetOptions);
+      expect(presets).toEqual(
+        expect.arrayContaining([
+          { template: '{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}', preview: '2022/2022-02-03/IMAGE_56437' },
+          {
+            template: '{{y}}/{{#if album}}{{album}}{{else}}Other/{{MM}}{{/if}}/{{filename}}',
+            preview: '2022/Album Name/IMAGE_56437',
+          },
+          {
+            template: '{{#if album}}{{album-startDate-y}}/{{album}}{{else}}{{y}}/Other/{{MM}}{{/if}}/{{filename}}',
+            preview: '2021/Album Name/IMAGE_56437',
+          },
+          {
+            template: '{{make}}/{{model}}/{{lensModel}}/{{filename}}',
+            preview: 'FUJIFILM/X-T50/XF27mm F2.8 R WR/IMAGE_56437',
+          },
+        ]),
+      );
+    });
+  });
+
+  describe('previewStorageTemplate', () => {
+    it('should render an example path', () => {
+      expect(sut.previewStorageTemplate({ template: '{{y}}/{{MM}}/{{filename}}.{{ext}}' })).toEqual({
+        preview: '2022/02/IMAGE_56437.jpg',
+      });
+    });
+
+    it('should fail for an invalid template', () => {
+      expect(() => sut.previewStorageTemplate({ template: '{{foo}}' })).toThrow(BadRequestException);
     });
   });
 
@@ -1232,6 +1270,7 @@ describe(StorageTemplateService.name, () => {
       mocks.asset.streamDefaultLibraryAssetIds.mockReturnValue(makeStream([{ id: asset.id }]));
       mocks.asset.getById.mockResolvedValue(asset as any);
       mocks.asset.getByChecksum.mockResolvedValue(undefined);
+      mocks.move.create.mockImplementation(async (data) => ({ id: 'move-1', ...data }) as any);
 
       const res = await sut.handleDailyAssetMove();
       expect(res).toBe(JobStatus.Success);
@@ -1291,6 +1330,7 @@ describe(StorageTemplateService.name, () => {
         return undefined;
       }) as any);
       mocks.asset.getByChecksum.mockResolvedValue(undefined);
+      mocks.move.create.mockImplementation(async (data) => ({ id: 'move-1', ...data }) as any);
 
       const res = await sut.handleDailyAssetMove();
       expect(res).toBe(JobStatus.Success);
@@ -1401,6 +1441,7 @@ describe(StorageTemplateService.name, () => {
         return undefined;
       }) as any);
       mocks.asset.getByChecksum.mockResolvedValue(undefined);
+      mocks.move.create.mockImplementation(async (data) => ({ id: 'move-1', ...data }) as any);
       mocks.user.get.mockResolvedValue({ id: stillAsset.ownerId, storageLabel: 'test-label' } as any);
 
       const res = await sut.moveAssetToLibrary({

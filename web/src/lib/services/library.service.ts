@@ -31,7 +31,7 @@ export const getLibrariesActions = ($t: MessageFormatter) => {
   const Create: ActionItem = {
     title: $t('create_library'),
     icon: mdiPlusBoxOutline,
-    onAction: () => goto(Route.newLibrary()),
+    href: Route.newLibrary(),
     shortcuts: { shift: true, key: 'n' },
   };
 
@@ -42,13 +42,13 @@ export const getLibraryActions = ($t: MessageFormatter, library: LibraryResponse
   const Detail: ActionItem = {
     icon: mdiInformationOutline,
     title: $t('details'),
-    onAction: () => goto(Route.viewLibrary(library)),
+    href: Route.viewLibrary(library),
   };
 
   const Edit: ActionItem = {
     icon: mdiPencilOutline,
     title: $t('edit'),
-    onAction: () => goto(Route.editLibrary(library)),
+    href: Route.editLibrary(library),
     shortcuts: { key: 'r' },
   };
 

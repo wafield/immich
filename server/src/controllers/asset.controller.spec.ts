@@ -2,21 +2,27 @@ import request from 'supertest';
 import { AssetController } from 'src/controllers/asset.controller.js';
 import { AssetMetadataKey } from 'src/enum.js';
 import { AssetService } from 'src/services/asset.service.js';
+import { StorageTemplateService } from 'src/services/storage-template.service.js';
 import { factory } from 'test/small.factory.js';
 import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils.js';
 
 describe(AssetController.name, () => {
   let ctx: ControllerContext;
   const service = mockBaseService(AssetService);
+  const storageTemplateService = mockBaseService(StorageTemplateService);
 
   beforeAll(async () => {
-    ctx = await controllerSetup(AssetController, [{ provide: AssetService, useValue: service }]);
+    ctx = await controllerSetup(AssetController, [
+      { provide: AssetService, useValue: service },
+      { provide: StorageTemplateService, useValue: storageTemplateService },
+    ]);
     return () => ctx.close();
   });
 
   beforeEach(() => {
     ctx.reset();
     service.resetAllMocks();
+    storageTemplateService.resetAllMocks();
   });
 
   describe('PUT /assets', () => {
@@ -26,7 +32,7 @@ describe(AssetController.name, () => {
         .send({ ids: ['123'] });
 
       expect(status).toBe(400);
-      expect(body).toEqual(factory.responses.validationError([{ path: ['ids', 0], message: 'Invalid UUID' }]));
+      expect(body).toEqual(factory.responses.validationError([{ path: ['ids', '0'], message: 'Invalid UUID' }]));
     });
 
     it('should require duplicateId to be a string', async () => {
@@ -51,6 +57,15 @@ describe(AssetController.name, () => {
 
       expect(service.updateAll).toHaveBeenCalledWith(undefined, expect.objectContaining({ duplicateId: null }));
     });
+
+    it.each([null, ''])('should store %j as an empty description', async (description) => {
+      const id = factory.uuid();
+      const { status } = await request(ctx.getHttpServer())
+        .put(`/assets`)
+        .send({ ids: [id], description });
+      expect(status).toBe(204);
+      expect(service.updateAll).toHaveBeenCalledWith(undefined, { ids: [id], description: '' });
+    });
   });
 
   describe('DELETE /assets', () => {
@@ -60,7 +75,7 @@ describe(AssetController.name, () => {
         .send({ ids: ['123'] });
 
       expect(status).toBe(400);
-      expect(body).toEqual(factory.responses.validationError([{ path: ['ids', 0], message: 'Invalid UUID' }]));
+      expect(body).toEqual(factory.responses.validationError([{ path: ['ids', '0'], message: 'Invalid UUID' }]));
     });
   });
 
@@ -99,7 +114,7 @@ describe(AssetController.name, () => {
         .send({ items: [{ assetId: '123', key: 'test', value: {} }] });
       expect(status).toBe(400);
       expect(body).toEqual(
-        factory.responses.validationError([{ path: ['items', 0, 'assetId'], message: 'Invalid UUID' }]),
+        factory.responses.validationError([{ path: ['items', '0', 'assetId'], message: 'Invalid UUID' }]),
       );
     });
 
@@ -110,7 +125,7 @@ describe(AssetController.name, () => {
       expect(status).toBe(400);
       expect(body).toEqual(
         factory.responses.validationError([
-          { path: ['items', 0, 'key'], message: 'Invalid input: expected string, received undefined' },
+          { path: ['items', '0', 'key'], message: 'Invalid input: expected string, received undefined' },
         ]),
       );
     });
@@ -130,7 +145,7 @@ describe(AssetController.name, () => {
         .send({ items: [{ assetId: '123', key: 'test' }] });
       expect(status).toBe(400);
       expect(body).toEqual(
-        factory.responses.validationError([{ path: ['items', 0, 'assetId'], message: 'Invalid UUID' }]),
+        factory.responses.validationError([{ path: ['items', '0', 'assetId'], message: 'Invalid UUID' }]),
       );
     });
 
@@ -141,7 +156,7 @@ describe(AssetController.name, () => {
       expect(status).toBe(400);
       expect(body).toEqual(
         factory.responses.validationError([
-          { path: ['items', 0, 'key'], message: 'Invalid input: expected string, received undefined' },
+          { path: ['items', '0', 'key'], message: 'Invalid input: expected string, received undefined' },
         ]),
       );
     });
@@ -228,6 +243,13 @@ describe(AssetController.name, () => {
         expect(status).toBe(200);
       }
     });
+
+    it.each([null, ''])('should store %j as an empty description', async (description) => {
+      const id = factory.uuid();
+      const { status } = await request(ctx.getHttpServer()).put(`/assets/${id}`).send({ description });
+      expect(status).toBe(200);
+      expect(service.update).toHaveBeenCalledWith(undefined, id, { description: '' });
+    });
   });
 
   describe('PUT /assets/:id/metadata', () => {
@@ -254,7 +276,7 @@ describe(AssetController.name, () => {
       expect(status).toBe(400);
       expect(body).toEqual(
         factory.responses.validationError([
-          { path: ['items', 0, 'key'], message: 'Invalid input: expected string, received undefined' },
+          { path: ['items', '0', 'key'], message: 'Invalid input: expected string, received undefined' },
         ]),
       );
     });
@@ -266,7 +288,7 @@ describe(AssetController.name, () => {
       expect(status).toBe(400);
       expect(body).toEqual(
         factory.responses.validationError([
-          { path: ['items', 0, 'value'], message: 'Invalid input: expected record, received null' },
+          { path: ['items', '0', 'value'], message: 'Invalid input: expected record, received null' },
         ]),
       );
     });
@@ -369,7 +391,7 @@ describe(AssetController.name, () => {
       expect(body).toEqual(
         factory.responses.validationError([
           {
-            path: ['edits', 0, 'parameters'],
+            path: ['edits', '0', 'parameters'],
             message: expect.stringContaining("Invalid parameters for action 'rotate', expecting keys: angle"),
           },
         ]),

@@ -5,7 +5,7 @@ import { isAssetOwner } from '#lib/utils/asset-utils.ts';
 import { AssetVisibility } from '@immich/sdk';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
-export type AssetMultiSelectOptions = {
+type AssetMultiSelectOptions = {
   resetOnNavigate?: boolean;
 };
 export class AssetMultiSelectManager {

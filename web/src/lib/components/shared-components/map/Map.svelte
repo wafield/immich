@@ -14,8 +14,10 @@
   import OnEvents from '#lib/components/OnEvents.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import MapSettingsModal from '#lib/modals/MapSettingsModal.svelte';
-  import { createPreloadedQuery } from '#lib/queries/client.ts';
+  import { createPreloadedQuery, queryClient } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
+  import { getMapMarkersQuery } from '#lib/queries/map.query.ts';
+  import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { mapSettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, handlePromiseError, isValidLatLng, isValidMapHash } from '#lib/utils.ts';
   import { getMapMarkers, type MapMarkerResponseDto } from '@immich/sdk';
@@ -172,7 +174,7 @@
   let map: Map | undefined = $state();
   let marker: Marker | null = null;
   let hoverMarker: Marker | null = null;
-  let abortController: AbortController;
+  let abortController: AbortController | undefined;
 
   /**
    * Place an icon on the map where the user is hovering over an asset with a coordinate.
@@ -361,26 +363,20 @@
   }
 
   async function loadMapMarkers() {
-    if (abortController) {
-      abortController.abort();
-    }
-    abortController = new AbortController();
+    await queryClient.cancelQueries({ queryKey: QueryKeys.mapMarkers() });
 
     const { includeArchived, onlyFavorites, withPartners, withSharedAlbums } = $mapSettings;
     const { fileCreatedAfter, fileCreatedBefore } = getFileCreatedDates();
 
-    return await getMapMarkers(
-      {
+    return queryClient.query(
+      getMapMarkersQuery({
         isArchived: includeArchived || undefined,
         isFavorite: onlyFavorites || undefined,
         fileCreatedAfter,
         fileCreatedBefore,
         withPartners: withPartners || undefined,
         withSharedAlbums: withSharedAlbums || undefined,
-      },
-      {
-        signal: abortController.signal,
-      },
+      }),
     );
   }
 
@@ -433,6 +429,7 @@
       hoverMarker.remove();
       hoverMarker = null;
     }
+    void queryClient.cancelQueries({ queryKey: QueryKeys.mapMarkers() });
   });
 
   $effect(() => {

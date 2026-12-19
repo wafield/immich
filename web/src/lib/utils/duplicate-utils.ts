@@ -1,4 +1,5 @@
 import { librariesMap } from '#lib/stores/library.store.ts';
+import { truncateMiddle } from '#lib/utils.ts';
 import { getAssetResolution, getFileSize } from '#lib/utils/asset-utils.ts';
 import { fromISODateTime, fromISODateTimeUTC } from '#lib/utils/timeline-util.ts';
 import type { AssetResponseDto } from '@immich/sdk';
@@ -243,10 +244,10 @@ const metadataFields = [
   },
 ] as const satisfies readonly MetadataFieldDefinition[];
 
-export type MetadataFieldKey = (typeof metadataFields)[number]['keys'][number];
+type MetadataFieldKey = (typeof metadataFields)[number]['keys'][number];
 export type DifferingMetadataFields = Partial<Record<MetadataFieldKey, boolean>>;
 
-export const metadataKeys: readonly MetadataFieldKey[] = metadataFields.flatMap(({ keys }) => keys);
+const metadataKeys: readonly MetadataFieldKey[] = metadataFields.flatMap(({ keys }) => keys);
 
 export const countDifferingMetadataItems = (differing: DifferingMetadataFields): number =>
   metadataFields.filter(({ keys }) => keys.some((k) => differing[k as MetadataFieldKey])).length;

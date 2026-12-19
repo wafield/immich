@@ -1,26 +1,34 @@
 import { SeededRandom } from '#test/common/helpers.ts';
 import {
   AlbumUserRole,
+  AssetEditAction,
   AssetOrder,
   AssetTypeEnum,
   AssetVisibility,
+  IntegrityReport,
   MemoryType,
   PersonUpdateStrategy,
   ReactionType,
   SharedLinkType,
   UserAvatarColor,
   UserStatus,
+  WorkflowResult,
   WorkflowTrigger,
   WorkflowType,
   type ActivityResponseDto,
   type AlbumResponseDto,
   type AlbumUserResponseDto,
   type ApiKeyResponseDto,
+  type AssetEditActionItemResponseDto,
   type AssetFaceResponseDto,
   type AssetOcrResponseDto,
   type AssetResponseDto,
+  type AuthStatusResponseDto,
+  type ClusterGroupRequestResponseDto,
+  type IntegrityReportResponseDto,
   type LibraryResponseDto,
   type MemoryResponseDto,
+  type PartnerResponseDto,
   type PasskeyResponseDto,
   type PersonResponseDto,
   type PluginMethodResponseDto,
@@ -31,8 +39,10 @@ import {
   type StackResponseDto,
   type TagResponseDto,
   type UserAdminResponseDto,
+  type UserLicense,
   type UserPreferencesResponseDto,
   type UserResponseDto,
+  type WorkflowLogEntryDto,
   type WorkflowResponseDto,
 } from '@immich/sdk';
 import { DateTime } from 'luxon';
@@ -51,6 +61,14 @@ const preferences = (overrides: Partial<UserPreferencesResponseDto> = {}): UserP
   cast: { gCastEnabled: false },
   download: { archiveSize: 4_294_967_296, includeEmbeddedVideos: false },
   emailNotifications: { albumInvite: true, albumUpdate: true, enabled: true },
+  appriseNotifications: {
+    albumInvite: true,
+    albumUpdate: true,
+    enabled: false,
+    urls: [],
+    useServerConfig: false,
+    tag: '',
+  },
   folders: { enabled: false, sidebarWeb: false },
   memories: { enabled: true, duration: 5, sidebarWeb: false },
   people: { enabled: true, sidebarWeb: false, updateStrategy: PersonUpdateStrategy.Everyone },
@@ -86,6 +104,7 @@ const memories = (assets: AssetResponseDto[], years: MemoryYearSpec[], seed = 42
 };
 
 export const validThumbhash = '1QcSHQRnh493V4dIh4eXh1h4kJUI';
+export const editedThumbhash = '3OcRJYB4d3h/iIeHeEh3eIhw+j3A';
 
 const asset = (overrides: Partial<AssetResponseDto> = {}): AssetResponseDto => {
   const index = assetIndex++;
@@ -207,6 +226,7 @@ const album = ({
     updatedAt: createdAt,
     hasSharedLink: false,
     isActivityEnabled: true,
+    isPinned: false,
     shared: members.length > 1,
     order: AssetOrder.Desc,
     ...overrides,
@@ -265,6 +285,9 @@ const person = (overrides: Partial<PersonResponseDto> = {}): PersonResponseDto =
     ...overrides,
   };
 };
+
+const personAsset = (person: PersonResponseDto, overrides: Partial<AssetResponseDto> = {}) =>
+  asset({ people: [person], ...overrides });
 
 const ocr = (overrides: Partial<AssetOcrResponseDto> & Pick<AssetOcrResponseDto, 'assetId'>): AssetOcrResponseDto => ({
   id: crypto.randomUUID(),
@@ -369,6 +392,13 @@ const workflow = (overrides: Partial<WorkflowResponseDto> = {}): WorkflowRespons
   };
 };
 
+const workflowLog = (overrides: Partial<WorkflowLogEntryDto> = {}): WorkflowLogEntryDto => ({
+  id: crypto.randomUUID(),
+  at: new Date().toISOString(),
+  result: WorkflowResult.Completed,
+  ...overrides,
+});
+
 const pluginMethod = (overrides: Partial<PluginMethodResponseDto> = {}): PluginMethodResponseDto => {
   const key = overrides.key ?? `plugin#method-${pluginMethodIndex++}`;
   return {
@@ -409,6 +439,58 @@ const queue = ({
   statistics: { active: 0, completed: 0, delayed: 0, failed: 0, paused: 0, waiting: 0, ...statistics },
   ...overrides,
 });
+
+const partner = (overrides: Partial<PartnerResponseDto> = {}): PartnerResponseDto => {
+  const { id, name, email, avatarColor, profileImagePath, profileChangedAt } = user(overrides);
+  return {
+    id,
+    name,
+    email,
+    avatarColor,
+    profileImagePath,
+    profileChangedAt,
+    inTimeline: overrides.inTimeline ?? false,
+  };
+};
+
+const clusterGroupRequest = (
+  overrides: Partial<ClusterGroupRequestResponseDto> = {},
+): ClusterGroupRequestResponseDto => ({
+  id: crypto.randomUUID(),
+  clusterGroupId: crypto.randomUUID(),
+  userId: crypto.randomUUID(),
+  createdAt: new Date().toISOString(),
+  ...overrides,
+});
+
+const authStatus = (overrides: Partial<AuthStatusResponseDto> = {}): AuthStatusResponseDto => ({
+  pinCode: false,
+  password: true,
+  isElevated: false,
+  ...overrides,
+});
+
+const license = (overrides: Partial<UserLicense> = {}): UserLicense => ({
+  licenseKey: `IMCL-${Array.from({ length: 8 }, () => alphanumeric(4).toUpperCase()).join('-')}`,
+  activationKey: alphanumeric(64),
+  activatedAt: new Date().toISOString(),
+  ...overrides,
+});
+
+const assetEdit = (overrides: Partial<AssetEditActionItemResponseDto> = {}): AssetEditActionItemResponseDto => ({
+  id: crypto.randomUUID(),
+  action: AssetEditAction.Crop,
+  parameters: { x: 0, y: 0, width: 1000, height: 750 },
+  updatedAt: new Date().toISOString(),
+  ...overrides,
+});
+
+type IntegrityReportItem = IntegrityReportResponseDto['items'][number];
+
+const integrityReportItem = (overrides: Partial<IntegrityReportItem> = {}): IntegrityReportItem => {
+  const id = overrides.id ?? crypto.randomUUID();
+  return { id, path: `/data/library/${id}.jpg`, type: IntegrityReport.MissingFile, ...overrides };
+};
 
 export type MemoryYearSpec = { year: number; assetCount: number };
 
@@ -638,11 +720,13 @@ export const factory = {
   albumUsers,
   memory,
   person,
+  personAsset,
   stack,
   ocr,
   tag,
   sharedLink,
   workflow,
+  workflowLog,
   face,
   library,
   apiKey,
@@ -650,6 +734,12 @@ export const factory = {
   passkey,
   pluginMethod,
   queue,
+  partner,
+  clusterGroupRequest,
+  authStatus,
+  license,
+  assetEdit,
+  integrityReportItem,
   memories,
   timeline,
   many,

@@ -8,6 +8,7 @@
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
   import type { HeaderButtonActionItem } from '#lib/types.ts';
+  import { getLinkProps } from '#lib/utils.ts';
   import { openFileUploadDialog } from '#lib/utils/file-uploader.ts';
   import { Button, ContextMenuButton, HStack, isMenuItemType, type MenuItemType } from '@immich/ui';
   import type { Snippet } from 'svelte';
@@ -96,7 +97,8 @@
                   size="small"
                   color={action.color ?? 'secondary'}
                   leadingIcon={action.icon}
-                  onclick={(event: MouseEvent) => action.onAction({ event, action })}
+                  {...getLinkProps(action)}
+                  onclick={(event: MouseEvent) => action.onAction?.({ event, action })}
                   title={action.data?.title}
                 >
                   {action.title}

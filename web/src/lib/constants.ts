@@ -29,7 +29,6 @@ export enum AssetAction {
   SET_VISIBILITY_TIMELINE = 'set-visibility-timeline',
   RATING = 'rating',
 }
-
 export type SharedLinkTab = 'all' | 'album' | 'individual';
 
 export enum ProjectionType {
@@ -104,6 +103,10 @@ export const timeToLoadTheMap: number = 100;
 export const timeBeforeShowLoadingSpinner: number = 100;
 
 export const timeDebounceOnSearch: number = 300;
+export const resourceUpdateBatchDelay = 500;
+export const correlationIdHeader = 'X-Correlation-ID';
+export const workflowLogsPageSize = 50;
+export const tagChangeConfirmationThreshold = 40;
 
 export const fallbackLocale = {
   code: 'en-US',

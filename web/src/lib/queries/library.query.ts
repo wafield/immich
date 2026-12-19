@@ -1,5 +1,7 @@
 import { asMutation, queryClient } from '#lib/queries/client.ts';
+import { QueryKeys } from '#lib/queries/query-keys.ts';
 import { loadUserLibraries } from '#lib/stores/library.store.ts';
+import { findOrFail, removeById, replaceById } from '#lib/utils/array-utils.ts';
 import {
   createLibrary,
   deleteLibrary,
@@ -7,33 +9,24 @@ import {
   getLibraryStatistics,
   scanLibrary,
   updateLibrary,
-  type LibraryResponseDto,
 } from '@immich/sdk';
 import { queryOptions } from '@tanstack/svelte-query';
 
-const findOrFail = (libraries: LibraryResponseDto[], id: string) => {
-  const library = libraries.find((library) => library.id === id);
-  if (!library) {
-    throw new Error(`Library ${id} not found`);
-  }
-  return library;
-};
-
 export const getAllLibrariesQuery = () =>
   queryOptions({
-    queryKey: ['libraries'],
+    queryKey: QueryKeys.libraries(),
     queryFn: ({ signal }) => getAllLibraries({ signal }),
   });
 
 export const getLibraryQuery = (id: string) =>
   queryOptions({
     ...getAllLibrariesQuery(),
-    select: (libraries) => findOrFail(libraries, id),
+    select: findOrFail(id),
   });
 
 export const getLibraryStatisticsQuery = (id: string) =>
   queryOptions({
-    queryKey: ['libraries', id, 'statistics'],
+    queryKey: QueryKeys.libraryStatistics({ id }),
     queryFn: ({ signal }) => getLibraryStatistics({ id }, { signal }),
     refetchInterval: 30_000,
   });
@@ -42,7 +35,7 @@ export const createLibraryMutation = () =>
   asMutation(createLibrary, {
     onSuccess: async () => {
       void loadUserLibraries(true);
-      await queryClient.invalidateQueries({ queryKey: getAllLibrariesQuery().queryKey, exact: true });
+      await queryClient.invalidateQueries({ queryKey: QueryKeys.libraries(), exact: true });
     },
     meta: { error: { toast: 'errors.unable_to_create_library' } },
   });
@@ -66,7 +59,7 @@ export const updateLibraryMutation = () =>
           return item;
         }),
       );
-      await queryClient.invalidateQueries({ queryKey: getLibraryStatisticsQuery(library.id).queryKey });
+      await queryClient.invalidateQueries({ queryKey: QueryKeys.libraryStatistics({ id: library.id }) });
     },
     meta: { success: { toast: 'admin.library_updated' }, error: { toast: 'errors.unable_to_update_library' } },
   });
@@ -75,10 +68,8 @@ export const deleteLibraryMutation = () =>
   asMutation(deleteLibrary, {
     onSuccess: (_, [{ id }]) => {
       void loadUserLibraries(true);
-      queryClient.setQueryData(getAllLibrariesQuery().queryKey, (libraries) =>
-        libraries?.filter((library) => library.id !== id),
-      );
-      queryClient.removeQueries({ queryKey: getLibraryStatisticsQuery(id).queryKey });
+      queryClient.setQueryData(getAllLibrariesQuery().queryKey, removeById(id));
+      queryClient.removeQueries({ queryKey: QueryKeys.libraryStatistics({ id }) });
     },
     meta: { success: { toast: 'admin.library_deleted' }, error: { toast: 'errors.unable_to_remove_library' } },
   });
