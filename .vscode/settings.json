@@ -87,7 +87,7 @@
     {
       "ssh": "Disabled",
       "previewLimit": 50,
-      "server": "172.18.0.2",
+      "server": "10.89.0.13",
       "port": 5432,
       "driver": "PostgreSQL",
       "name": "immich",

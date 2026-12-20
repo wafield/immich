@@ -39,6 +39,9 @@ services:
     restart: always
     healthcheck:
       disable: false
+    networks:
+      default:
+        ipv4_address: 10.89.0.10
 
   immich-machine-learning:
     container_name: immich_machine_learning
@@ -55,6 +58,9 @@ services:
     restart: always
     healthcheck:
       disable: false
+    networks:
+      default:
+        ipv4_address: 10.89.0.11
 
   redis:
     container_name: immich_redis
@@ -62,6 +68,9 @@ services:
     healthcheck:
       test: redis-cli ping | grep -q PONG || exit 1
     restart: always
+    networks:
+      default:
+        ipv4_address: 10.89.0.12
 
   database:
     container_name: immich_postgres
@@ -80,6 +89,17 @@ services:
     restart: always
     healthcheck:
       disable: false
+    networks:
+      default:
+        ipv4_address: 10.89.0.13
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24
+          gateway: 10.89.0.1
 
 volumes:
   model-cache:
