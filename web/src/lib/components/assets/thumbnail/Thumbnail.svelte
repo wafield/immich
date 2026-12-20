@@ -242,7 +242,7 @@
 
 <div
   class={[
-    'group flex focus-visible:outline-none',
+    'group flex overflow-hidden focus-visible:outline-none',
     backgroundColorClass,
     { 'rounded-xl': selected },
     disabled ? 'cursor-not-allowed' : 'cursor-pointer',
@@ -274,7 +274,7 @@
   role="link"
 >
   <div class="group absolute inset-y-0" style:width="inherit" style:height="inherit">
-    <div class={['absolute size-full bg-transparent transition-transform select-none']}>
+    <div class={['absolute size-full bg-transparent transition-transform select-none', { 'scale-[0.85]': selected }]}>
       <ImageThumbnail
         class={['absolute group-focus-visible:rounded-lg', imageClass]}
         brokenAssetClass={['z-1 absolute group-focus-visible:rounded-lg', brokenAssetClass]}
@@ -527,19 +527,10 @@
     <div
       class={[
         'pointer-events-none absolute z-1 size-full outline-immich-primary group-focus-visible:outline-4 group-focus-visible:-outline-offset-4 dark:outline-immich-dark-primary',
-        'group-data-focused:rounded-lg group-data-focused:outline-4 group-data-focused:-outline-offset-4',
+        'group-data-focused:outline-4 group-data-focused:-outline-offset-4',
+        selected ? 'rounded-xl' : 'group-data-focused:rounded-lg',
       ]}
       data-outline
     ></div>
-
-    <!-- Overall selection status -->
-    {#if selected}
-      <div
-        class={[
-          'pointer-events-none absolute z-1 size-full rounded-xl border-5 border-indigo-400 dark:border-indigo-600',
-        ]}
-        data-outline
-      ></div>
-    {/if}
   </div>
 </div>
