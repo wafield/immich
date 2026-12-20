@@ -178,6 +178,7 @@ export enum RowSize {
   S = 'S',
   M = 'M',
   L = 'L',
+  XL = 'XL',
 }
 
 export interface RowSizeLayout {
@@ -190,12 +191,14 @@ export const ROW_SIZE_LAYOUT_OPTIONS_LARGE: Record<RowSize, RowSizeLayout> = {
   [RowSize.S]: { rowHeight: 150, headerHeight: 32, gap: 2 },
   [RowSize.M]: { rowHeight: 240, headerHeight: 48, gap: 3 },
   [RowSize.L]: { rowHeight: 320, headerHeight: 60, gap: 4 },
+  [RowSize.XL]: { rowHeight: 540, headerHeight: 60, gap: 4 },
 };
 
 export const ROW_SIZE_LAYOUT_OPTIONS_SMALL: Record<RowSize, RowSizeLayout> = {
   [RowSize.S]: { rowHeight: 120, headerHeight: 32, gap: 2 },
   [RowSize.M]: { rowHeight: 180, headerHeight: 32, gap: 2 },
   [RowSize.L]: { rowHeight: 220, headerHeight: 32, gap: 2 },
+  [RowSize.XL]: { rowHeight: 220, headerHeight: 32, gap: 2 },
 };
 
 export const ROW_SIZE_LAYOUT_OPTIONS: Record<RowSize, RowSizeLayout> = {
@@ -213,6 +216,11 @@ export const ROW_SIZE_LAYOUT_OPTIONS: Record<RowSize, RowSizeLayout> = {
     return mediaQueryManager.isLarge
       ? ROW_SIZE_LAYOUT_OPTIONS_LARGE[RowSize.L]
       : ROW_SIZE_LAYOUT_OPTIONS_SMALL[RowSize.L];
+  },
+  get [RowSize.XL]() {
+    return mediaQueryManager.isLarge
+      ? ROW_SIZE_LAYOUT_OPTIONS_LARGE[RowSize.XL]
+      : ROW_SIZE_LAYOUT_OPTIONS_SMALL[RowSize.XL];
   },
 };
 

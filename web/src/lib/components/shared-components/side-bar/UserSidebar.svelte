@@ -313,12 +313,20 @@
         M
       </Button>
       <Button
-        class="flex-1 rounded-e-full"
+        class="flex-1 rounded-none"
         size="small"
         color={$rowSize === RowSize.L ? 'primary' : 'secondary'}
         onclick={() => ($rowSize = RowSize.L)}
       >
         L
+      </Button>
+      <Button
+        class="flex-1 rounded-e-full"
+        size="small"
+        color={$rowSize === RowSize.XL ? 'primary' : 'secondary'}
+        onclick={() => ($rowSize = RowSize.XL)}
+      >
+        XL
       </Button>
     </div>
 

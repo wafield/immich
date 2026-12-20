@@ -21,6 +21,11 @@ describe('preferences.store ROW_SIZE_LAYOUT_OPTIONS', () => {
       headerHeight: 60,
       gap: 4,
     });
+    expect(ROW_SIZE_LAYOUT_OPTIONS[RowSize.XL]).toEqual({
+      rowHeight: 540,
+      headerHeight: 60,
+      gap: 4,
+    });
   });
 
   it('returns smaller device-dependent layout options when viewport is below large', () => {
@@ -41,5 +46,11 @@ describe('preferences.store ROW_SIZE_LAYOUT_OPTIONS', () => {
       headerHeight: 32,
       gap: 2,
     });
+    expect(ROW_SIZE_LAYOUT_OPTIONS[RowSize.XL]).toEqual({
+      rowHeight: 220,
+      headerHeight: 32,
+      gap: 2,
+    });
+    expect(ROW_SIZE_LAYOUT_OPTIONS[RowSize.XL]).toEqual(ROW_SIZE_LAYOUT_OPTIONS[RowSize.L]);
   });
 });
