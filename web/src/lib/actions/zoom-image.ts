@@ -17,13 +17,12 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
     pinchZoomRatio: 0.01,
     initialState: untrack(() => assetViewerManager.zoomState),
     zoomTarget: options?.zoomTarget,
-    shouldZoomOnSingleTouch: () => assetViewerManager.zoom > 1,
+    shouldZoomOnSingleTouch: () => untrack(() => assetViewerManager.zoom > 1),
   });
 
-  const updateTouchAction = () => {
-    node.style.touchAction = assetViewerManager.zoom > 1 ? 'none' : 'pan-y';
+  const updateTouchAction = (zoom = untrack(() => assetViewerManager.zoom)) => {
+    node.style.touchAction = zoom > 1 ? 'none' : 'pan-y';
   };
-  updateTouchAction();
 
   const controller = new AbortController();
   const { signal } = controller;
@@ -40,6 +39,15 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
   const overlayPointers = new Set<number>();
   const interceptedPointers = new Set<number>();
   const interceptOverlayPointerDown = (event: PointerEvent) => {
+    overlayPointers.delete(event.pointerId);
+    interceptedPointers.delete(event.pointerId);
+
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      interceptedPointers.add(event.pointerId);
+      event.stopPropagation();
+      return;
+    }
+
     if (isOverlayEvent(event) || isOverlayAtPoint(event.clientX, event.clientY)) {
       overlayPointers.add(event.pointerId);
       interceptedPointers.add(event.pointerId);
@@ -51,6 +59,11 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
     }
   };
   const interceptOverlayPointerEvent = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      overlayPointers.delete(event.pointerId);
+      interceptedPointers.delete(event.pointerId);
+      return;
+    }
     if (interceptedPointers.has(event.pointerId)) {
       event.stopPropagation();
     }
@@ -61,10 +74,19 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
       event.stopPropagation();
     }
   };
+  const interceptOverlayPointerCancel = (event: PointerEvent) => {
+    overlayPointers.delete(event.pointerId);
+    if (interceptedPointers.delete(event.pointerId)) {
+      event.stopPropagation();
+      return;
+    }
+    node.dispatchEvent(new PointerEvent('pointerleave', { pointerId: event.pointerId, bubbles: false }));
+  };
   node.addEventListener('pointerdown', interceptOverlayPointerDown, { capture: true, signal });
   node.addEventListener('pointermove', interceptOverlayPointerEvent, { capture: true, signal });
   node.addEventListener('pointerup', interceptOverlayPointerEnd, { capture: true, signal });
   node.addEventListener('pointerleave', interceptOverlayPointerEnd, { capture: true, signal });
+  node.addEventListener('pointercancel', interceptOverlayPointerCancel, { capture: true, signal });
 
   // Touch event interception for overlay touches or split gestures (pinch across container boundary).
   // Once intercepted, stays intercepted until all fingers are lifted.
@@ -136,12 +158,12 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
     assetViewerManager.on({
       ZoomChange: (state) => {
         zoomInstance.setState(state);
-        updateTouchAction();
+        updateTouchAction(state.currentZoom);
       },
     }),
     zoomInstance.subscribe(({ state }) => {
       assetViewerManager.onZoomChange(state);
-      updateTouchAction();
+      updateTouchAction(state.currentZoom);
     }),
   ]);
 
@@ -150,6 +172,7 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
     for (const unsubscribe of unsubscribes) {
       unsubscribe();
     }
+    node.dispatchEvent(new Event('touchend'));
     zoomInstance.cleanup();
   };
 };
