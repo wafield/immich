@@ -46,6 +46,7 @@
 
   const { slideshowState, slideshowLook } = slideshowStore;
   const asset = $derived(cursor.current);
+  const isZoomed = $derived(assetViewerManager.zoom > 1);
 
   let visibleImageReady: boolean = $state(false);
 
@@ -239,7 +240,7 @@
   {@attach zoomImageAction({ zoomTarget: adaptiveImage })}
   {...useSwipe(
     (event) => onSwipe?.(event),
-    () => ({ touchAction: assetViewerManager.zoom > 1 ? 'none' : 'pan-y' }),
+    () => ({ touchAction: isZoomed ? 'none' : 'pan-y' }),
   )}
 >
   <AdaptiveImage
