@@ -33,4 +33,43 @@ describe('DetailPanelDate', () => {
     await expect.element(screen.getByText(/UTC/)).not.toBeInTheDocument();
     await expect.element(screen.getByText(/GMT/)).not.toBeInTheDocument();
   });
+
+  it('displays the uploader name beneath the upload date when present', async () => {
+    const asset = factory.asset({
+      createdAt: '2023-11-20T01:11:00.000Z',
+      owner: factory.user({ name: 'Jane Doe' }),
+    });
+
+    const screen = await render(DetailPanelDate, {
+      asset,
+    });
+
+    await expect.element(screen.getByText('Uploaded by Jane Doe')).toBeInTheDocument();
+  });
+
+  it('does not display uploader text when owner is missing', async () => {
+    const asset = factory.asset({
+      createdAt: '2023-11-20T01:11:00.000Z',
+      owner: undefined,
+    });
+
+    const screen = await render(DetailPanelDate, {
+      asset,
+    });
+
+    await expect.element(screen.getByText(/Uploaded by/)).not.toBeInTheDocument();
+  });
+
+  it('does not display uploader text when owner name is blank', async () => {
+    const asset = factory.asset({
+      createdAt: '2023-11-20T01:11:00.000Z',
+      owner: factory.user({ name: '   ' }),
+    });
+
+    const screen = await render(DetailPanelDate, {
+      asset,
+    });
+
+    await expect.element(screen.getByText(/Uploaded by/)).not.toBeInTheDocument();
+  });
 });

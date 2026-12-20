@@ -10,9 +10,9 @@ This repository is a downstream fork of the upstream [Immich](https://github.com
 - **Preserve downstream custom changes**: Keep this fork's custom changes intact as much as possible while adapting them to upstream refactors. Before resolving conflicts in areas touched by downstream features, check the `designs/` directory for design docs describing our custom behavior, schema/migrations, and merge preservation checklists.
 - **Escalate feature-level conflicts**: If there is a clear feature-level conflict (where upstream behavior and downstream behavior directly clash or require a product/behavioral decision), stop and alert the user so they can decide what the intended behavior should be.
 
-### Documenting Major Feature Changes
+### Documenting Major Changes
 
-- For any major custom feature change made in this fork, add a design document in the `designs/` directory following the naming convention and guidelines in `designs/AGENTS.md`.
+- When implementing any major change in this fork (either a user-facing feature change or a server-side behavior change), always add a design document in the `designs/` directory following the naming convention and guidelines in `designs/AGENTS.md`.
 
 ---
 

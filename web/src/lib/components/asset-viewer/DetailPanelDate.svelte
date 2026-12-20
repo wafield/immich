@@ -23,6 +23,7 @@
   );
   const isOwner = $derived(isAssetOwner(asset));
   const uploadedDate = $derived(asset.createdAt ? DateTime.fromISO(asset.createdAt) : undefined);
+  const uploaderName = $derived(asset.owner?.name?.trim() || undefined);
 
   const handleChangeDate = async () => {
     if (!isOwner) {
@@ -109,6 +110,9 @@
             )}
           </p>
         </div>
+        {#if uploaderName}
+          <p class="text-xs opacity-50">Uploaded by {uploaderName}</p>
+        {/if}
       </div>
     </div>
   </div>
