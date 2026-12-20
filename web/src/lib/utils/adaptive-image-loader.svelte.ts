@@ -1,5 +1,6 @@
 import type { LoadImageFunction } from '#lib/actions/image-loader.svelte.ts';
 import { cancelImageUrl } from '#lib/utils/sw-messaging.ts';
+import { AssetMediaSize } from '@immich/sdk';
 
 export type ImageQuality = 'thumbnail' | 'preview' | 'original';
 
@@ -7,10 +8,45 @@ type ImageStatus = 'unloaded' | 'success' | 'error';
 
 export type ImageLoaderStatus = {
   urls: Record<ImageQuality, string | undefined>;
+  resolvedUrls: Record<ImageQuality, string | undefined>;
   quality: Record<ImageQuality, ImageStatus>;
   started: boolean;
   hasError: boolean;
   progress: number;
+};
+
+const getAssetMediaSizeFromUrl = (url: string | undefined): string | null => {
+  if (!url) {
+    return null;
+  }
+
+  try {
+    return new URL(url, 'http://localhost').searchParams.get('size');
+  } catch {
+    return null;
+  }
+};
+
+export const isFullSizeOriginalLoaded = (status: ImageLoaderStatus | undefined): boolean => {
+  if (status?.quality.original !== 'success') {
+    return false;
+  }
+
+  const requestedSize = getAssetMediaSizeFromUrl(status.urls.original);
+  if (requestedSize === AssetMediaSize.Preview || requestedSize === AssetMediaSize.Thumbnail) {
+    return false;
+  }
+
+  const resolvedSize = getAssetMediaSizeFromUrl(status.resolvedUrls.original);
+  if (resolvedSize === AssetMediaSize.Preview || resolvedSize === AssetMediaSize.Thumbnail) {
+    return false;
+  }
+
+  if (requestedSize === AssetMediaSize.Fullsize) {
+    return status.resolvedUrls.original !== undefined;
+  }
+
+  return true;
 };
 
 type ImageLoaderCallbacks = {
@@ -43,6 +79,7 @@ export class AdaptiveImageLoader {
     started: false,
     hasError: false,
     urls: { thumbnail: undefined, preview: undefined, original: undefined },
+    resolvedUrls: { thumbnail: undefined, preview: undefined, original: undefined },
     quality: { thumbnail: 'unloaded', preview: 'unloaded', original: 'unloaded' },
     progress: 0,
   });
@@ -126,6 +163,7 @@ export class AdaptiveImageLoader {
     this.status.hasError = true;
     this.status.quality[quality] = 'error';
     this.status.urls[quality] = undefined;
+    this.status.resolvedUrls[quality] = undefined;
     this.status.progress = 0;
     this.callbacks?.onError?.();
 
@@ -158,6 +196,10 @@ export class AdaptiveImageLoader {
       const response = await fetch(targetUrl, { signal: controller.signal });
       if (!response.ok) {
         return;
+      }
+
+      if (!controller.signal.aborted && !this.destroyed) {
+        this.status.resolvedUrls[quality] = response.url || targetUrl;
       }
 
       const contentLengthHeader = response.headers?.get('content-length');

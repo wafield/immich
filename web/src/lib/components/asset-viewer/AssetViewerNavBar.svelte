@@ -13,6 +13,7 @@
   import { getPersonAssetActions } from '#lib/services/person.service.ts';
   import { getStackActions } from '#lib/services/stack.service.ts';
   import { getSharedLink, withoutIcons } from '#lib/utils.ts';
+  import { isFullSizeOriginalLoaded } from '#lib/utils/adaptive-image-loader.svelte.ts';
   import { isAssetOwner } from '#lib/utils/asset-utils.ts';
   import { getNaturalSize, getScaleTo100Zoom, getZoomPercentage } from '#lib/utils/container-utils.ts';
   import {
@@ -61,7 +62,7 @@
   const isOwner = $derived(isAssetOwner(asset));
 
   const isPhotoViewer = $derived(viewerKind === 'PhotoViewer');
-  const isDisplayedAssetReady = $derived(assetViewerManager.imageLoaderStatus?.quality.original === 'success');
+  const isDisplayedAssetReady = $derived(isFullSizeOriginalLoaded(assetViewerManager.imageLoaderStatus));
 
   const naturalDimensions = $derived.by(() => {
     if (assetViewerManager.imgRef) {
@@ -128,7 +129,7 @@
       >
         {zoomPercentage}%
       </p>
-      <div class="dark flex items-center gap-1">
+      <div class="dark pointer-events-auto flex items-center gap-1">
         <IconButton
           icon={mdiFitToScreenOutline}
           title={$t('scale_to_fit', { default: 'Scale to fit' })}
