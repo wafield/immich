@@ -203,7 +203,10 @@ export const isAssetOwner = (
   return false;
 };
 
-export const getOwnedAssetsWithWarning = (assets: TimelineAsset[], user: UserResponseDto | null): string[] => {
+export const getOwnedAssetsWithWarning = (
+  assets: Pick<TimelineAsset, 'id' | 'ownerId' | 'libraryId'>[],
+  user: UserResponseDto | null,
+): string[] => {
   const ids = [...assets].filter((a) => user && isAssetOwner(a)).map((a) => a.id);
 
   const numberOfIssues = [...assets].filter((a) => user && !isAssetOwner(a)).length;

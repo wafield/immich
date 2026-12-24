@@ -945,7 +945,7 @@ const getAssetJobMessage = ($t: MessageFormatter, job: AssetJobName) => {
   return messages[job];
 };
 
-const handleRunAssetJob = async (dto: AssetJobsDto) => {
+export const handleRunAssetJob = async (dto: AssetJobsDto) => {
   const $t = await getFormatter();
 
   await executeMutation(runAssetJobsMutation, [{ assetJobsDto: dto }], {

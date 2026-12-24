@@ -42,12 +42,13 @@
     invalidateAlbum,
     updateAlbumInfoMutation,
   } from '#lib/queries/album.query.ts';
-  import { createPreloadedQuery, createQuery, executeMutation } from '#lib/queries/client.ts';
+  import { createPreloadedQuery, createQuery, executeMutation, queryClient } from '#lib/queries/client.ts';
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
+  import { getTimeBucketQuery, getTimeBucketsQuery } from '#lib/queries/timeline.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAlbumActions, getAlbumAssetsActions, isAlbumEditor, isAlbumOwner } from '#lib/services/album.service.ts';
   import { getGlobalActions } from '#lib/services/app.service.ts';
-  import { getAssetBulkActions } from '#lib/services/asset.service.ts';
+  import { getAssetBulkActions, handleRunAssetJob } from '#lib/services/asset.service.ts';
   import { getStackBulkActions } from '#lib/services/stack.service.ts';
   import { highlightMissingGps } from '#lib/stores/preferences.store.ts';
   import { SlideshowNavigation, SlideshowState, slideshowStore } from '#lib/stores/slideshow.store.ts';
@@ -60,6 +61,7 @@
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import {
     AlbumUserRole,
+    AssetJobName,
     AssetOrder,
     AssetVisibility,
     ReactionType,
@@ -82,6 +84,7 @@
     mdiArrowLeft,
     mdiClose,
     mdiCogOutline,
+    mdiDatabaseRefreshOutline,
     mdiDotsHorizontal,
     mdiDotsVertical,
     mdiImageOutline,
@@ -685,6 +688,43 @@
     timelineManager?.scrollTo(0);
   };
 
+  let isRefreshingMetadata = false;
+
+  const handleRefreshAlbumMetadata = async () => {
+    if (isRefreshingMetadata) {
+      return;
+    }
+
+    isRefreshingMetadata = true;
+    try {
+      const timeBuckets = await queryClient.query(getTimeBucketsQuery({ ...authManager.params, albumId: album.id }));
+      const buckets = await Promise.all(
+        timeBuckets.map(({ timeBucket }) =>
+          queryClient.query(getTimeBucketQuery({ ...authManager.params, albumId: album.id, timeBucket })),
+        ),
+      );
+
+      const albumAssets = buckets.flatMap((bucket) =>
+        bucket.id.map((id, index) => ({
+          id,
+          ownerId: bucket.ownerId[index],
+          libraryId: bucket.libraryId[index],
+        })),
+      );
+
+      const assetIds = getOwnedAssetsWithWarning(albumAssets, authManager.user);
+      if (assetIds.length === 0) {
+        return;
+      }
+
+      await handleRunAssetJob({ name: AssetJobName.RefreshMetadata, assetIds });
+    } catch (error) {
+      handleError(error, $t('errors.unable_to_submit_job'));
+    } finally {
+      isRefreshingMetadata = false;
+    }
+  };
+
   const onAlbumAddAssets = async ({ albumIds }: { albumIds: string[]; assetIds: string[] }) => {
     if (!albumIds.includes(album.id)) {
       return;
@@ -947,6 +987,13 @@
                   <MenuOption icon={mdiPresentationPlay} text={$t('slideshow')} onClick={handleStartSlideshow} />
                   <ActionMenuItem action={Actions.Download} />
                 {/if}
+                {#if isEditor && album.assetCount > 0}
+                  <MenuOption
+                    icon={mdiDatabaseRefreshOutline}
+                    text={$t('refresh_metadata')}
+                    onClick={handleRefreshAlbumMetadata}
+                  />
+                {/if}
                 {#if isOwned && album.assetCount > 0}
                   <MenuOption
                     icon={mdiImageOutline}
@@ -1190,6 +1237,8 @@
         <ActionMenuItem action={Actions.RemoveFromAlbum} />
         {#if assetMultiSelectManager.isAllUserOwned}
           <DeleteAssetsAction menuItem onAssetDelete={handleRemoveAssets} onUndoDelete={handleUndoRemoveAssets} />
+          <hr />
+          <ActionMenuItem action={Actions.RefreshMetadataJob} />
         {/if}
       </ButtonContextMenu>
     </AssetSelectControlBar>

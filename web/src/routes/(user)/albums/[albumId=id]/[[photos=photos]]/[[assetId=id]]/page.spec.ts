@@ -1,9 +1,11 @@
+import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
 import { getAlbumInfoQuery } from '#lib/queries/album.query.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { Route } from '#lib/route.ts';
+import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
-import { ReactionType } from '@immich/sdk';
+import { AssetJobName, ReactionType } from '@immich/sdk';
 import { expect } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import Page from './+page.svelte';
@@ -302,4 +304,171 @@ test('filters album timeline by camera model and unknown', async ({ data, router
   await page.getByRole('menuitemradio', { name: 'all_cameras' }).click();
   await settle();
   await expect.element(filterButton).toHaveTextContent('all_cameras');
+});
+
+test('refreshes metadata for all owned assets across months even when camera filter is active', async ({
+  data,
+  router,
+  render,
+  settle,
+  api,
+  app,
+}) => {
+  const assets = [
+    factory.asset({
+      ownerId: data.user.id,
+      fileCreatedAt: '2026-06-20T12:00:00.000Z',
+      exifInfo: { model: 'ILCE-7M4' },
+    }),
+    factory.asset({
+      ownerId: data.user.id,
+      fileCreatedAt: '2026-05-15T12:00:00.000Z',
+      exifInfo: { model: 'Canon EOS R6m2' },
+    }),
+  ];
+  data.addAssets(assets);
+  const album = factory.album({ albumUsers: factory.albumUsers({ owner: data.user }) });
+  data.addAlbums(album).addToAlbum(album.id, assets);
+  await router.goto(Route.viewAlbum(album), { albumId: album.id });
+
+  await render(Page, load);
+  await settle();
+
+  const filterButton = page.getByRole('button', { name: 'filter_by_camera' });
+  await filterButton.click();
+  await page.getByRole('menuitemradio', { name: 'ILCE-7M4' }).click();
+  await settle();
+
+  await app.album.optionsMenuButton.click();
+  await page.getByRole('menuitem', { name: 'refresh_metadata', exact: true }).click();
+  await settle();
+
+  expect(api.runAssetJobs.calls).toHaveLength(1);
+  expect(api.runAssetJobs).toHaveBeenCalledWith({
+    body: {
+      name: AssetJobName.RefreshMetadata,
+      assetIds: expect.arrayContaining(assets.map((asset) => asset.id)),
+    },
+  });
+  expect(api.runAssetJobs.calls[0]?.body.assetIds).toHaveLength(assets.length);
+});
+
+test('skips unowned assets when refreshing album metadata', async ({ data, router, render, settle, api, app }) => {
+  const other = factory.user();
+  const ownedAsset = factory.asset({ ownerId: data.user.id });
+  const otherAsset = factory.asset({ ownerId: other.id });
+  data.addAssets([ownedAsset, otherAsset]);
+  const album = factory.album({ albumUsers: factory.albumUsers({ owner: data.user, editors: [other] }) });
+  data.addAlbums(album).addToAlbum(album.id, [ownedAsset, otherAsset]);
+  await router.goto(Route.viewAlbum(album), { albumId: album.id });
+
+  await render(Page, load);
+  await settle();
+
+  await app.album.optionsMenuButton.click();
+  await page.getByRole('menuitem', { name: 'refresh_metadata', exact: true }).click();
+  await settle();
+
+  expect(api.runAssetJobs).toHaveBeenCalledWith({
+    body: {
+      name: AssetJobName.RefreshMetadata,
+      assetIds: [ownedAsset.id],
+    },
+  });
+});
+
+test('does not call runAssetJobs when editor owns no assets in the album', async ({
+  data,
+  router,
+  render,
+  settle,
+  api,
+  app,
+}) => {
+  const owner = factory.user();
+  const otherAsset = factory.asset({ ownerId: owner.id });
+  data.addAssets(otherAsset);
+  const album = factory.album({ albumUsers: factory.albumUsers({ owner, editors: [data.user] }) });
+  data.addAlbums(album).addToAlbum(album.id, otherAsset);
+  await router.goto(Route.viewAlbum(album), { albumId: album.id });
+
+  await render(Page, load);
+  await settle();
+
+  await app.album.optionsMenuButton.click();
+  await page.getByRole('menuitem', { name: 'refresh_metadata', exact: true }).click();
+  await settle();
+
+  expect(api.runAssetJobs).not.toHaveBeenCalled();
+});
+
+test('hides refresh metadata option for empty albums', async ({ data, router, render, settle, app }) => {
+  const emptyAlbum = factory.album({ albumUsers: factory.albumUsers({ owner: data.user }) });
+  data.addAlbums(emptyAlbum);
+  await router.goto(Route.viewAlbum(emptyAlbum), { albumId: emptyAlbum.id });
+
+  await render(Page, load);
+  await settle();
+
+  await app.album.optionsMenuButton.click();
+  await expect.element(page.getByRole('menuitem', { name: 'refresh_metadata', exact: true })).not.toBeInTheDocument();
+});
+
+test('hides album options menu including refresh metadata for read-only viewers', async ({
+  data,
+  router,
+  render,
+  settle,
+  app,
+}) => {
+  const owner = factory.user();
+  const asset = factory.asset({ ownerId: owner.id });
+  data.addAssets(asset);
+  const viewerAlbum = factory.album({ albumUsers: factory.albumUsers({ owner, viewers: [data.user] }) });
+  data.addAlbums(viewerAlbum).addToAlbum(viewerAlbum.id, asset);
+  await router.goto(Route.viewAlbum(viewerAlbum), { albumId: viewerAlbum.id });
+
+  await render(Page, load);
+  await settle();
+
+  await expect.element(app.album.optionsMenuButton).not.toBeInTheDocument();
+});
+
+test('refreshes metadata for selected subset via multi-select context menu', async ({
+  data,
+  router,
+  render,
+  settle,
+  api,
+}) => {
+  const assets = [
+    factory.asset({ ownerId: data.user.id, fileCreatedAt: '2026-06-20T12:00:00.000Z' }),
+    factory.asset({ ownerId: data.user.id, fileCreatedAt: '2026-06-19T12:00:00.000Z' }),
+  ];
+  data.addAssets(assets);
+  const album = factory.album({ albumUsers: factory.albumUsers({ owner: data.user }) });
+  data.addAlbums(album).addToAlbum(album.id, assets);
+  await router.goto(Route.viewAlbum(album), { albumId: album.id });
+
+  await render(Page, load);
+  await settle();
+
+  try {
+    assetMultiSelectManager.selectAsset(toTimelineAsset(assets[0]));
+    await settle();
+
+    await page.getByRole('button', { name: 'menu', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'refresh_metadata', exact: true }).click();
+    await settle();
+
+    expect(api.runAssetJobs).toHaveBeenCalledWith({
+      body: {
+        name: AssetJobName.RefreshMetadata,
+        assetIds: [assets[0].id],
+      },
+    });
+    expect(assetMultiSelectManager.selectionActive).toBe(false);
+  } finally {
+    assetMultiSelectManager.clear();
+  }
 });
