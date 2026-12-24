@@ -17,7 +17,8 @@ export async function loadFromTimeBuckets(
   }
 
   const timeBucket = toISOYearMonthUTC(timelineMonth.yearMonth);
-  const bucketResponse = await queryTimeBucket({ ...authManager.params, ...options, timeBucket }, signal);
+  const { cameraFilter: _, ...apiOptions } = options;
+  const bucketResponse = await queryTimeBucket({ ...authManager.params, ...apiOptions, timeBucket }, signal);
 
   if (!bucketResponse || signal.aborted) {
     return;

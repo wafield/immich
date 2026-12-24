@@ -1409,6 +1409,7 @@ export class MockData {
       duration: bucket.map((asset) => asset.duration),
       projectionType: bucket.map((asset) => asset.exifInfo?.projectionType ?? null),
       livePhotoVideoId: bucket.map((asset) => asset.livePhotoVideoId ?? null),
+      model: bucket.map((asset) => asset.exifInfo?.model ?? null),
       city: bucket.map((asset) => asset.exifInfo?.city ?? null),
       country: bucket.map((asset) => asset.exifInfo?.country ?? null),
       visibility: bucket.map((asset) => asset.visibility),

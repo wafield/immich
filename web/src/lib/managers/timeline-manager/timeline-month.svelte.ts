@@ -4,6 +4,7 @@ import {
   isInOrNearViewport as isInOrNearViewportUtil,
   isInViewport as isInViewportUtil,
 } from '#lib/managers/timeline-manager/internal/intersection-support.svelte.ts';
+import { getCameraModelName } from '#lib/utils/camera-utils.ts';
 import { CancellableTask } from '#lib/utils/cancellable-task.ts';
 import { handleError } from '#lib/utils/handle-error.ts';
 import {
@@ -33,6 +34,7 @@ export class TimelineMonth {
   #viewportProximity: ViewportProximity = $state(ViewportProximity.FarFromViewport);
   isLoaded: boolean = $state(false);
   timelineDays: TimelineDay[] = $state([]);
+  cameras: Set<string> = new SvelteSet();
   readonly timelineManager: TimelineManager;
 
   #height: number = $state(0);
@@ -78,6 +80,7 @@ export class TimelineMonth {
       },
       () => {
         this.timelineDays = [];
+        this.cameras.clear();
         this.isLoaded = false;
       },
       this.#handleLoadError,
@@ -239,6 +242,8 @@ export class TimelineMonth {
           : null,
         timeZone: bucketAssets.timeZone?.[i] ?? null,
       };
+
+      this.cameras.add(getCameraModelName(timelineAsset.model));
 
       if (this.timelineManager.isExcluded(timelineAsset)) {
         continue;

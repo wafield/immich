@@ -32,3 +32,12 @@ export const getCameraName = (make?: string | null, model?: string | null): stri
 
   return modelIncludesMake ? trimmedModel : `${trimmedMake} ${trimmedModel}`;
 };
+
+export type CameraFilter = { type: 'camera'; name: string } | { type: 'unknown' };
+
+export const getCameraModelName = (model?: string | null): string => model?.trim() ?? '';
+
+export const matchesCameraFilter = (asset: { model?: string | null }, filter: CameraFilter): boolean => {
+  const modelName = getCameraModelName(asset.model);
+  return filter.type === 'unknown' ? modelName === '' : modelName === filter.name;
+};

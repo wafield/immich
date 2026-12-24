@@ -20,6 +20,7 @@ import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { getTimeBucketsQuery } from '#lib/queries/timeline.query.ts';
 import { updateStackedAssetInTimeline } from '#lib/utils/actions.ts';
+import { matchesCameraFilter } from '#lib/utils/camera-utils.ts';
 import { CancellableTask } from '#lib/utils/cancellable-task.ts';
 import {
   getOrderingDate,
@@ -325,7 +326,8 @@ export class TimelineManager extends VirtualScrollManager {
   }
 
   async #initializeTimelineMonths() {
-    const timebuckets = await queryClient.query(getTimeBucketsQuery({ ...authManager.params, ...this.#options }));
+    const { cameraFilter: _, ...apiOptions } = this.#options;
+    const timebuckets = await queryClient.query(getTimeBucketsQuery({ ...authManager.params, ...apiOptions }));
 
     this.months = timebuckets.map((timeBucket) => {
       const date = new SvelteDate(timeBucket.timeBucket);
@@ -416,13 +418,15 @@ export class TimelineManager extends VirtualScrollManager {
   }
 
   #createScrubberMonths() {
-    this.scrubberMonths = this.months.map((month) => ({
-      assetCount: month.assetsCount,
-      year: month.yearMonth.year,
-      month: month.yearMonth.month,
-      title: month.title,
-      height: month.height,
-    }));
+    this.scrubberMonths = this.months
+      .filter((month) => !month.isLoaded || month.assetsCount > 0)
+      .map((month) => ({
+        assetCount: month.assetsCount,
+        year: month.yearMonth.year,
+        month: month.yearMonth.month,
+        title: month.title,
+        height: month.height,
+      }));
     this.scrubberTimelineHeight = this.totalViewerHeight;
   }
 
@@ -443,6 +447,7 @@ export class TimelineManager extends VirtualScrollManager {
     if (executionStatus === 'LOADED') {
       updateGeometry(this, timelineMonth, { invalidateHeight: false });
       this.updateViewportProximities();
+      this.#createScrubberMonths();
     }
   }
 
@@ -698,7 +703,8 @@ export class TimelineManager extends VirtualScrollManager {
       isMismatched(this.#options.isTrashed, asset.isTrashed) ||
       (this.#options.tagId && asset.tags && !asset.tags.includes(this.#options.tagId)) ||
       (this.#options.assetFilter !== undefined && !this.#options.assetFilter.has(asset.id)) ||
-      (this.#options.notInAnyAlbum && !asset.isNotInAnyAlbum),
+      (this.#options.notInAnyAlbum && !asset.isNotInAnyAlbum) ||
+      (this.#options.cameraFilter !== undefined && !matchesCameraFilter(asset, this.#options.cameraFilter)),
     );
   }
 

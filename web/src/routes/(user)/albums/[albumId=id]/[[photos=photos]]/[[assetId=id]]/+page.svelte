@@ -53,6 +53,7 @@
   import { SlideshowNavigation, SlideshowState, slideshowStore } from '#lib/stores/slideshow.store.ts';
   import { handlePromiseError, isValidLatLng, isValidMapHash } from '#lib/utils.ts';
   import { delay, getOwnedAssetsWithWarning } from '#lib/utils/asset-utils.ts';
+  import type { CameraFilter } from '#lib/utils/camera-utils.ts';
   import { calculateCentroid, getAssetCoordinates } from '#lib/utils/geo-utils.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
   import { isAlbumsRoute, navigate, type AssetGridRouteSearchParams } from '#lib/utils/navigation.ts';
@@ -96,10 +97,12 @@
   import { type MutationMeta } from '@tanstack/svelte-query';
   import { onDestroy, onMount } from 'svelte';
   import { t } from 'svelte-i18n';
+  import { SvelteSet } from 'svelte/reactivity';
   import { fly } from 'svelte/transition';
   import type { PageProps } from './$types';
   import AlbumDescription from './AlbumDescription.svelte';
   import AlbumTitle from './AlbumTitle.svelte';
+  import CameraFilterMenu from './CameraFilterMenu.svelte';
   import JumpToMenu from './JumpToMenu.svelte';
 
   let { params }: PageProps = $props();
@@ -518,6 +521,48 @@
 
   const albumId = $derived(album.id);
 
+  let selectedCameraFilter = $state<CameraFilter | undefined>(undefined);
+  let cachedCameraOptions = $state<{ cameras: string[]; hasUnknown: boolean }>({
+    cameras: [],
+    hasUnknown: false,
+  });
+
+  $effect(() => {
+    void albumId;
+    selectedCameraFilter = undefined;
+    cachedCameraOptions = { cameras: [], hasUnknown: false };
+  });
+
+  $effect(() => {
+    if (
+      viewMode !== AlbumPageViewMode.VIEW ||
+      !timelineManager?.isInitialized ||
+      timelineManager.months.length === 0 ||
+      timelineManager.months.every((month) => !month.isLoaded)
+    ) {
+      return;
+    }
+
+    const cameraSet = new SvelteSet<string>();
+    let hasUnknown = false;
+
+    for (const month of timelineManager.months) {
+      if (!month.isLoaded) {
+        continue;
+      }
+      for (const camera of month.cameras) {
+        if (camera === '') {
+          hasUnknown = true;
+        } else {
+          cameraSet.add(camera);
+        }
+      }
+    }
+
+    const cameras = [...cameraSet].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    cachedCameraOptions = { cameras, hasUnknown };
+  });
+
   const albumHasViewers = $derived(album.albumUsers.some(({ role }) => role === AlbumUserRole.Viewer));
   const containsEditors = $derived(album?.shared && album.albumUsers.some(({ role }) => role === AlbumUserRole.Editor));
   const albumUsers = $derived(showAlbumUsers && containsEditors ? album.albumUsers.map(({ user }) => user) : []);
@@ -539,7 +584,7 @@
     }
 
     // For all other modes, display assets in the current album only.
-    return { albumId, order: album.order };
+    return { albumId, order: album.order, cameraFilter: selectedCameraFilter };
   });
 
   const isOwned = $derived(isAlbumOwner(album));
@@ -632,6 +677,12 @@
 
   const handleJumpToDate = async (date: string) => {
     await timelineComponent?.scrollToDate(date);
+  };
+
+  const handleSelectCameraFilter = (filter: CameraFilter | undefined) => {
+    selectedCameraFilter = filter;
+    assetMultiSelectManager.clear();
+    timelineManager?.scrollTo(0);
   };
 
   const onAlbumAddAssets = async ({ albumIds }: { albumIds: string[]; assetIds: string[] }) => {
@@ -810,6 +861,12 @@
 
             {#if album.assetCount > 0}
               <JumpToMenu options={jumpToOptions} onSelect={handleJumpToDate} />
+              <CameraFilterMenu
+                cameras={cachedCameraOptions.cameras}
+                hasUnknown={cachedCameraOptions.hasUnknown}
+                selected={selectedCameraFilter}
+                onSelect={handleSelectCameraFilter}
+              />
             {/if}
 
             {#if isOwned || containsEditors}
@@ -911,7 +968,11 @@
             <div
               class="flex shrink-0 items-center pe-2 text-xs font-medium text-gray-500 whitespace-nowrap dark:text-gray-400"
             >
-              <span>{$t('items_count', { values: { count: album.assetCount } })}</span>
+              <span>
+                {$t('items_count', {
+                  values: { count: selectedCameraFilter ? (timelineManager?.assetCount ?? 0) : album.assetCount },
+                })}
+              </span>
             </div>
           {/if}
         {:else if viewMode === AlbumPageViewMode.SELECT_ASSETS}

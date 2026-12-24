@@ -259,3 +259,47 @@ test('leaves an album', async ({ data, router, render, settle, api, app }) => {
 
   expect(api.removeUserFromAlbum).toHaveBeenCalledWith({ params: { id: album.id, userId: data.user.id } });
 });
+
+test('filters album timeline by camera model and unknown', async ({ data, router, render, settle }) => {
+  const assets = [
+    factory.asset({
+      fileCreatedAt: '2026-06-20T12:00:00.000Z',
+      exifInfo: { make: 'SONY', model: 'ILCE-7M4' },
+    }),
+    factory.asset({
+      fileCreatedAt: '2026-06-19T12:00:00.000Z',
+      exifInfo: { make: 'Canon', model: 'Canon EOS R6m2' },
+    }),
+    factory.asset({
+      fileCreatedAt: '2026-06-18T12:00:00.000Z',
+      exifInfo: { make: 'FUJIFILM', model: null },
+    }),
+  ];
+  data.addAssets(assets);
+  const album = factory.album();
+  data.addAlbums(album).addToAlbum(album.id, assets);
+  await router.goto(Route.viewAlbum(album), { albumId: album.id });
+
+  await render(Page, load);
+  await settle();
+
+  const filterButton = page.getByRole('button', { name: 'filter_by_camera' });
+  await expect.element(filterButton).toBeVisible();
+  await filterButton.click();
+
+  await expect.element(page.getByRole('menuitemradio', { name: 'all_cameras' })).toBeVisible();
+  await expect.element(page.getByRole('menuitemradio', { name: 'Canon EOS R6m2' })).toBeVisible();
+  await expect.element(page.getByRole('menuitemradio', { name: 'ILCE-7M4' })).toBeVisible();
+  await expect.element(page.getByRole('menuitemradio', { name: 'SONY ILCE-7M4' })).not.toBeInTheDocument();
+  await expect.element(page.getByRole('menuitemradio', { name: 'FUJIFILM' })).not.toBeInTheDocument();
+  await expect.element(page.getByRole('menuitemradio', { name: 'unknown' })).toBeVisible();
+
+  await page.getByRole('menuitemradio', { name: 'ILCE-7M4' }).click();
+  await settle();
+  await expect.element(filterButton).toHaveTextContent('ILCE-7M4');
+
+  await filterButton.click();
+  await page.getByRole('menuitemradio', { name: 'all_cameras' }).click();
+  await settle();
+  await expect.element(filterButton).toHaveTextContent('all_cameras');
+});

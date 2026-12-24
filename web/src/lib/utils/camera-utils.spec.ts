@@ -1,4 +1,4 @@
-import { getCameraName } from '#lib/utils/camera-utils.ts';
+import { getCameraModelName, getCameraName, matchesCameraFilter } from '#lib/utils/camera-utils.ts';
 
 describe('getCameraName', () => {
   it('should not repeat the make when the model already starts with it', () => {
@@ -40,5 +40,34 @@ describe('getCameraName', () => {
 
   it('should ignore surrounding whitespace', () => {
     expect(getCameraName(' Canon ', ' Canon EOS R6m2 ')).toBe('Canon EOS R6m2');
+  });
+});
+
+describe('getCameraModelName', () => {
+  it('should trim whitespace and return empty string when missing', () => {
+    expect(getCameraModelName(' ILCE-7M4 ')).toBe('ILCE-7M4');
+    expect(getCameraModelName('Canon EOS R6m2')).toBe('Canon EOS R6m2');
+    expect(getCameraModelName(null)).toBe('');
+    expect(getCameraModelName(undefined)).toBe('');
+    expect(getCameraModelName('')).toBe('');
+    expect(getCameraModelName(' '.repeat(3))).toBe('');
+  });
+});
+
+describe('matchesCameraFilter', () => {
+  it('should match a camera by trimmed model string', () => {
+    expect(matchesCameraFilter({ model: 'ILCE-7M4' }, { type: 'camera', name: 'ILCE-7M4' })).toBe(true);
+    expect(matchesCameraFilter({ model: ' ILCE-7M4 ' }, { type: 'camera', name: 'ILCE-7M4' })).toBe(true);
+    expect(matchesCameraFilter({ model: 'X-T5' }, { type: 'camera', name: 'ILCE-7M4' })).toBe(false);
+  });
+
+  it('should match missing or empty model as unknown even when make is present', () => {
+    const withMakeOnly = { make: 'SONY', model: null };
+    expect(matchesCameraFilter(withMakeOnly, { type: 'unknown' })).toBe(true);
+    expect(matchesCameraFilter({ model: null }, { type: 'unknown' })).toBe(true);
+    expect(matchesCameraFilter({ model: '' }, { type: 'unknown' })).toBe(true);
+    expect(matchesCameraFilter({ model: ' '.repeat(3) }, { type: 'unknown' })).toBe(true);
+    expect(matchesCameraFilter({ model: 'ILCE-7M4' }, { type: 'unknown' })).toBe(false);
+    expect(matchesCameraFilter({ model: null }, { type: 'camera', name: 'SONY' })).toBe(false);
   });
 });

@@ -1,5 +1,8 @@
+import type { CameraFilter } from '#lib/utils/camera-utils.ts';
 import type { TimelineDate, TimelineDateTime, TimelineYearMonth } from '#lib/utils/timeline-util.ts';
 import type { AssetStackResponseDto, AssetVisibility } from '@immich/sdk';
+
+export type { CameraFilter } from '#lib/utils/camera-utils.ts';
 
 export type ViewportTopMonth = TimelineYearMonth | undefined | 'lead-in' | 'lead-out';
 
@@ -23,6 +26,7 @@ export type TimelineManagerOptions = Omit<AssetApiGetTimeBucketsRequest, 'size'>
    * If true, only assets not belonging to any album will be loaded and displayed.
    */
   notInAnyAlbum?: boolean;
+  cameraFilter?: CameraFilter;
 };
 
 export type AssetDescriptor = { id: string };

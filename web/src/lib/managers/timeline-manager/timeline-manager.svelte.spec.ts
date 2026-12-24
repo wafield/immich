@@ -1115,5 +1115,31 @@ describe('TimelineManager', () => {
       expect(timelineManager.isExcluded(inAlbumAsset)).toBe(true);
       expect(timelineManager.isExcluded(notInAlbumAsset)).toBe(false);
     });
+
+    test('handles cameraFilter correctly', async ({ api }) => {
+      const timelineManager = new TimelineManager();
+      api.on({ getTimeBuckets: () => ({ json: [] }) });
+
+      const sonyAsset = factory.timelineAsset({ model: 'ILCE-7M4' });
+      const canonAsset = factory.timelineAsset({ model: 'Canon EOS R6m2' });
+      const unknownAsset = factory.timelineAsset({ model: null });
+      const emptyAsset = factory.timelineAsset({ model: ' '.repeat(3) });
+
+      await timelineManager.updateOptions({ cameraFilter: { type: 'camera', name: 'ILCE-7M4' } });
+      expect(timelineManager.isExcluded(sonyAsset)).toBe(false);
+      expect(timelineManager.isExcluded(canonAsset)).toBe(true);
+      expect(timelineManager.isExcluded(unknownAsset)).toBe(true);
+
+      await timelineManager.updateOptions({ cameraFilter: { type: 'camera', name: 'Canon EOS R6m2' } });
+      expect(timelineManager.isExcluded(sonyAsset)).toBe(true);
+      expect(timelineManager.isExcluded(canonAsset)).toBe(false);
+      expect(timelineManager.isExcluded(unknownAsset)).toBe(true);
+
+      await timelineManager.updateOptions({ cameraFilter: { type: 'unknown' } });
+      expect(timelineManager.isExcluded(sonyAsset)).toBe(true);
+      expect(timelineManager.isExcluded(canonAsset)).toBe(true);
+      expect(timelineManager.isExcluded(unknownAsset)).toBe(false);
+      expect(timelineManager.isExcluded(emptyAsset)).toBe(false);
+    });
   });
 });
